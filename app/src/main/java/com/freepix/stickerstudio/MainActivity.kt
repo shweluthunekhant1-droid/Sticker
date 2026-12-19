@@ -209,15 +209,24 @@ private fun StudioScreen() {
             }
         }
     }
-    val preview = remember(source, caption, captionSize, captionColor, captionY, outline, square, cutout, eraseMarks, stickerBorder, stickerBorderColor) {
-        source?.let { uri ->
+    val preview by produceState<Bitmap?>(
+        null, source, caption, captionSize, captionColor, captionY, outline, square,
+        cutout, eraseMarks, stickerBorder, stickerBorderColor
+    ) {
+        val uri = source
+        value = if (uri == null) null else withContext(Dispatchers.IO) {
             runCatching {
-                val raw = context.contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it)
-                } ?: error("Image unavailable")
-                renderSticker(raw, caption, captionSize, captionColor, captionY, outline.toInt(), square, cutout, eraseMarks, stickerBorder.toInt(), stickerBorderColor)
+                val raw = decodeSampledBitmap(context, uri) ?: error("Image unavailable")
+                try {
+                    renderSticker(raw, caption, captionSize, captionColor, captionY, outline.toInt(), square, cutout, eraseMarks, stickerBorder.toInt(), stickerBorderColor)
+                } finally {
+                    raw.recycle()
+                }
             }.getOrNull()
         }
+    }
+    DisposableEffect(preview) {
+        onDispose { if (preview != null && !preview.isRecycled) preview.recycle() }
     }
 
     Column(Modifier.fillMaxSize().background(Ink).padding(16.dp)) {
@@ -738,6 +747,23 @@ private fun StudioScreen() {
             fontSize = 10.sp,
             modifier = Modifier.padding(top = 8.dp)
         )
+    }
+}
+
+private fun decodeSampledBitmap(context: android.content.Context, uri: Uri, maxDimension: Int = 2048): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / sample > maxDimension || bounds.outHeight / sample > maxDimension) {
+        sample *= 2
+    }
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    return context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, options)
     }
 }
 
