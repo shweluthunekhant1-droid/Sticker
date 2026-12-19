@@ -851,9 +851,14 @@ private fun importPackZip(
         val mime = item.optString("mimeType")
         val maxBytes = if (mime == "image/gif") 10 * 1024 * 1024 else 512 * 1024
         if (mime !in setOf("image/png", "image/webp", "image/gif") || bytes.isEmpty() || bytes.size > maxBytes) return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth != 512 || bounds.outHeight != 512) return null
+        if (mime == "image/gif") {
+            val movie = Movie.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            if (movie.width() != 512 || movie.height() != 512) return null
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth != 512 || bounds.outHeight != 512) return null
+        }
         ready += ImportItem(bytes, mime, item.optString("category", "General").take(24), item.optBoolean("favorite", false))
     }
     val saved = mutableListOf<SavedSticker>()
