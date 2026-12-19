@@ -26,6 +26,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,6 +97,7 @@ private fun StudioScreen() {
     var redo by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf("All") }
     var renameFrom by remember { mutableStateOf("") }
     var renameTo by remember { mutableStateOf("") }
     var pendingExportPack by remember { mutableStateOf<String?>(null) }
@@ -475,6 +477,19 @@ private fun StudioScreen() {
                 FilterChip(selected = !favoritesOnly, onClick = { favoritesOnly = false }, label = { Text("အားလုံး") })
                 FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = true }, label = { Text("အကြိုက်ဆုံး") })
             }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FilterChip(selected = selectedCategory == "All", onClick = { selectedCategory = "All" }, label = { Text("Category အားလုံး") })
+                library.map { it.category }.distinct().forEach { itemCategory ->
+                    FilterChip(
+                        selected = selectedCategory == itemCategory,
+                        onClick = { selectedCategory = itemCategory },
+                        label = { Text(itemCategory) }
+                    )
+                }
+            }
             OutlinedTextField(
                 value = renameFrom,
                 onValueChange = { renameFrom = it },
@@ -507,7 +522,7 @@ private fun StudioScreen() {
             val visible = library.filter { sticker ->
                 val matchesSearch = search.isBlank() ||
                     sticker.pack.contains(search, true) || sticker.category.contains(search, true)
-                matchesSearch && (!favoritesOnly || sticker.favorite)
+                matchesSearch && (selectedCategory == "All" || sticker.category == selectedCategory) && (!favoritesOnly || sticker.favorite)
             }
             Text("သိမ်းထားသော Sticker များ: ${library.size}", color = Gold, modifier = Modifier.padding(vertical = 6.dp))
             LazyColumn(
