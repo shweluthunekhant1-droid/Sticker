@@ -73,7 +73,8 @@ private data class SavedSticker(
     val uri: String,
     val category: String = "General",
     val favorite: Boolean = false,
-    val mimeType: String = "image/png"
+    val mimeType: String = "image/png",
+    val animated: Boolean = false
 )
 
 @Composable
@@ -108,6 +109,7 @@ private fun StudioScreen() {
     var trimEndMs by remember { mutableIntStateOf(1000) }
     var exportingAnimation by remember { mutableStateOf(false) }
     var lastAnimationUri by remember { mutableStateOf<Uri?>(null) }
+    var lastAnimationMime by remember { mutableStateOf("image/gif") }
     val scope = rememberCoroutineScope()
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
@@ -278,11 +280,13 @@ private fun StudioScreen() {
                                 exportingAnimation = false
                                 if (saved != null) {
                                     lastAnimationUri = saved
+                                    lastAnimationMime = "image/gif"
                                     library = library + SavedSticker(
                                         packName.trim().ifBlank { "My Stickers" },
                                         saved.toString(),
                                         category.trim().ifBlank { "General" },
-                                        mimeType = "image/gif"
+                                        mimeType = "image/gif",
+                                        animated = true
                                     )
                                     writePack(context, library)
                                     Toast.makeText(context, "Animated GIF ကို Pictures/FREEPIX နှင့် Pack ထဲသိမ်းပြီးပါပြီ", Toast.LENGTH_LONG).show()
@@ -295,15 +299,44 @@ private fun StudioScreen() {
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
                     ) { Text(if (exportingAnimation) "GIF Export လုပ်နေသည်..." else "Animated GIF Export") }
+                    OutlinedButton(
+                        onClick = {
+                            val uri = animationUri ?: return@OutlinedButton
+                            scope.launch {
+                                exportingAnimation = true
+                                val saved = withContext(Dispatchers.IO) {
+                                    AnimationProcessor.exportAnimatedWebp(context, uri, trimStartMs, trimEndMs)
+                                }
+                                exportingAnimation = false
+                                if (saved != null) {
+                                    lastAnimationUri = saved
+                                    lastAnimationMime = "image/webp"
+                                    library = library + SavedSticker(
+                                        packName.trim().ifBlank { "My Stickers" },
+                                        saved.toString(),
+                                        category.trim().ifBlank { "General" },
+                                        mimeType = "image/webp",
+                                        animated = true
+                                    )
+                                    writePack(context, library)
+                                    Toast.makeText(context, "Animated WEBP ကို WhatsApp Pack ထဲသိမ်းပြီးပါပြီ", Toast.LENGTH_LONG).show()
+                                } else {
+                                    Toast.makeText(context, "Animated WEBP 500 KB အောက်မရောက်ပါ။ Trim ကိုတိုအောင်လုပ်ပါ", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
+                        enabled = !exportingAnimation && trimEndMs - trimStartMs >= 100,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Animated WEBP Export (WhatsApp)", color = Gold) }
                     if (lastAnimationUri != null) {
                         OutlinedButton(
                             onClick = {
                                 val send = Intent(Intent.ACTION_SEND).apply {
-                                    type = "image/gif"
+                                    type = lastAnimationMime
                                     putExtra(Intent.EXTRA_STREAM, lastAnimationUri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(send, "Share animated GIF"))
+                                context.startActivity(Intent.createChooser(send, "Share animated sticker"))
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Animated GIF Share", color = Gold) }
@@ -556,16 +589,21 @@ private fun StudioScreen() {
             if (packNames.isNotEmpty()) {
                 Text("WhatsApp Sticker Pack", color = Gold)
                 packNames.forEach { name ->
-                    val eligible = library.filter { it.pack == name && it.mimeType == "image/webp" }
+                    val staticEligible = library.filter { it.pack == name && it.mimeType == "image/webp" && !it.animated }
+                    val animatedEligible = library.filter { it.pack == name && it.mimeType == "image/webp" && it.animated }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(name, color = Cream)
-                            Text("WEBP: ${eligible.size}/30 (အနည်းဆုံး 3 ခု)", color = Color.Gray, fontSize = 10.sp)
+                            Text("Static ${staticEligible.size}/30 • Animated ${animatedEligible.size}/30", color = Color.Gray, fontSize = 10.sp)
                         }
                         TextButton(
-                            onClick = { launchWhatsAppPack(context, name, library) },
-                            enabled = eligible.size in 3..30
-                        ) { Text("WhatsApp ထည့်ရန်", color = Gold) }
+                            onClick = { launchWhatsAppPack(context, name, library, false) },
+                            enabled = staticEligible.size in 3..30
+                        ) { Text("Static", color = Gold) }
+                        TextButton(
+                            onClick = { launchWhatsAppPack(context, name, library, true) },
+                            enabled = animatedEligible.size in 3..30
+                        ) { Text("Animated", color = Gold) }
                         TextButton(onClick = {
                             pendingExportPack = name
                             exportPackPicker.launch("${name.replace(Regex("[^A-Za-z0-9_-]"), "_")}.freepix.zip")
@@ -785,7 +823,8 @@ private fun exportPackZip(
             manifestItems.put(
                 JSONObject()
                     .put("entry", entryName)
-                    .put("mimeType", item.mimeType)
+                     .put("mimeType", item.mimeType)
+                    .put("animated", item.animated)
                     .put("category", item.category)
                     .put("favorite", item.favorite)
             )
@@ -841,7 +880,7 @@ private fun importPackZip(
         suffix++
         if (suffix > 100) return null
     }
-    data class ImportItem(val bytes: ByteArray, val mime: String, val category: String, val favorite: Boolean)
+    data class ImportItem(val bytes: ByteArray, val mime: String, val category: String, val favorite: Boolean, val animated: Boolean)
     val ready = mutableListOf<ImportItem>()
     for (i in 0 until array.length()) {
         val item = array.optJSONObject(i) ?: return null
@@ -849,7 +888,8 @@ private fun importPackZip(
         if (!entryName.startsWith("stickers/") || entryName.contains("..")) return null
         val bytes = entries[entryName] ?: return null
         val mime = item.optString("mimeType")
-        val maxBytes = if (mime == "image/gif") 10 * 1024 * 1024 else 512 * 1024
+        val animated = item.optBoolean("animated", false)
+        val maxBytes = when { mime == "image/gif" -> 10 * 1024 * 1024; mime == "image/webp" && animated -> 500 * 1024; else -> 512 * 1024 }
         if (mime !in setOf("image/png", "image/webp", "image/gif") || bytes.isEmpty() || bytes.size > maxBytes) return null
         if (mime == "image/gif") {
             val movie = Movie.decodeByteArray(bytes, 0, bytes.size) ?: return null
@@ -859,7 +899,7 @@ private fun importPackZip(
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             if (bounds.outWidth != 512 || bounds.outHeight != 512) return null
         }
-        ready += ImportItem(bytes, mime, item.optString("category", "General").take(24), item.optBoolean("favorite", false))
+        ready += ImportItem(bytes, mime, item.optString("category", "General").take(24), item.optBoolean("favorite", false), animated)
     }
     val saved = mutableListOf<SavedSticker>()
     ready.forEachIndexed { index, item ->
@@ -869,7 +909,7 @@ private fun importPackZip(
                 saved.forEach { context.contentResolver.delete(Uri.parse(it.uri), null, null) }
                 return null
             }
-        saved += SavedSticker(packName, uri.toString(), item.category, item.favorite, item.mime)
+        saved += SavedSticker(packName, uri.toString(), item.category, item.favorite, item.mime, item.animated)
     }
     saved
 }.getOrNull()
@@ -907,14 +947,15 @@ private fun saveStickerBytes(
 private fun launchWhatsAppPack(
     context: android.content.Context,
     packName: String,
-    stickers: List<SavedSticker>
+    stickers: List<SavedSticker>,
+    animated: Boolean
 ) {
-    val packItems = stickers.filter { it.pack == packName && it.mimeType == "image/webp" }
+    val packItems = stickers.filter { it.pack == packName && it.mimeType == "image/webp" && it.animated == animated }
     if (packItems.size !in 3..30) {
         Toast.makeText(context, "WhatsApp Pack တစ်ခုတွင် WEBP Sticker ၃ ခုမှ ၃၀ ခုအထိ လိုအပ်သည်", Toast.LENGTH_LONG).show()
         return
     }
-    val id = whatsappPackId(packName)
+    val id = whatsappPackId(packName, animated)
     val intent = Intent("com.whatsapp.intent.action.ENABLE_STICKER_PACK").apply {
         setPackage("com.whatsapp")
         putExtra("sticker_pack_id", id)
@@ -926,9 +967,9 @@ private fun launchWhatsAppPack(
     }
 }
 
-private fun whatsappPackId(name: String): String {
+private fun whatsappPackId(name: String, animated: Boolean): String {
     val slug = name.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(28).ifBlank { "pack" }
-    return "fp_${slug}_${name.hashCode().toUInt().toString(36)}"
+    return "fp_${slug}_${name.hashCode().toUInt().toString(36)}_${if (animated) "anim" else "static"}"
 }
 
 private fun hasTransparentPixels(bitmap: Bitmap): Boolean {
@@ -994,7 +1035,8 @@ private fun readPack(context: android.content.Context): List<SavedSticker> = run
             item.getString("uri"),
             item.optString("category", "General"),
             item.optBoolean("favorite", false),
-            item.optString("mimeType", "image/png")
+            item.optString("mimeType", "image/png"),
+            item.optBoolean("animated", false)
         )
     }
 }.getOrDefault(emptyList())
@@ -1009,6 +1051,7 @@ private fun writePack(context: android.content.Context, items: List<SavedSticker
                 .put("category", it.category)
                 .put("favorite", it.favorite)
                 .put("mimeType", it.mimeType)
+                .put("animated", it.animated)
         )
     }
     context.getSharedPreferences("freepix", 0).edit().putString("stickers", array.toString()).apply()
