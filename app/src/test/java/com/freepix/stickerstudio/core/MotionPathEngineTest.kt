@@ -15,7 +15,7 @@ class MotionPathEngineTest {
 
     @Test
     fun normalizesCoordinatesAndLimitsPointCount() {
-        val points = (0..200).map { MotionPoint(it / 100f, -0.2f) }
+        val points = (0..200).map { MotionPoint(it / 200f, -0.2f) }
         val result = MotionPathEngine.normalize(points, 20)
         assertEquals(20, result.size)
         assertTrue(result.all { it.x in 0f..1f && it.y == 0f })
