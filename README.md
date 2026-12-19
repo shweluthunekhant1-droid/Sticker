@@ -1,40 +1,36 @@
 # FREEPIX Sticker Studio
 
-An Android-first sticker creator with a premium black-and-gold visual identity.
+Android-first, local-first sticker creator with a premium black-and-gold interface.
 
-## Current implementation status
+## Implemented in the current feature branch
 
-Implemented in the current feature branch:
-- Android app shell with image picker and live 512 × 512 preview.
-- Square crop, caption text, outline control, caption undo/redo, offline flat-background cutout, and touch-based manual eraser with adjustable brush size.
-- PNG export to Pictures/FREEPIX, transparent static WEBP export, and share-sheet handoff for PNG/WEBP.
-- WhatsApp static sticker ContentProvider for eligible local packs (3–30 transparent 512 × 512 WEBP files, each up to 100 KB), including a generated PNG tray icon and per-pack add action.
-- Local sticker metadata persistence and validated ZIP pack import/export.
-- Pack name and category metadata, search, favorites, rename, and delete controls.
-- Unit-tested pack catalog search, category filtering, favorites, rename, and delete rules.
+- Android app shell with image picker and a 512 × 512 sticker preview.
+- Square crop, caption text, outline controls, emoji decorations, basic flat-color background removal, and touch-based manual eraser.
+- PNG and static WEBP export to `Pictures/FREEPIX`.
+- GIF and video import through separate pickers, animation preview, trim controls, and animated GIF export.
+- Animated WEBP export intended for WhatsApp animated stickers, with a 512 × 512 canvas, a 10-second duration ceiling, and a 500 KB output ceiling.
+- Local pack metadata persistence, pack search, category filtering, favorites, rename, delete, and ZIP pack import/export with basic path and size validation.
+- WhatsApp Android ContentProvider workflow for separate static and animated WEBP packs. Each pack must contain 3–30 eligible stickers; static files are limited to 100 KB and animated files to 500 KB. Pack registration still requires runtime verification with WhatsApp installed.
+- Unit tests for pack catalog rules, export validation, and the GIF encoder's output structure.
 
-These are still incomplete and must not be presented as working features:
-- Advanced subject-aware background removal and manual brush/lasso cutout (the current flat-color cutout is intentionally basic).
-- GIF/video import, animated GIF preview, trim controls, and on-device transparent GIF export (binary transparency).
-- True Telegram sticker-set creation/import and WhatsApp sticker-pack provider integration.
-- Full editor undo/redo history and end-to-end device verification.
+## Known limitations — not release-ready
+
+- Background removal is a basic flat-color method, not AI/subject-aware segmentation. Manual eraser is basic.
+- Undo/redo currently does not provide a complete history of every editor operation.
+- Telegram pack creation is not integrated. Static WEBP/PNG files can be shared manually with Telegram's sticker-management workflow. Telegram animated WEBM/TGS export is not implemented; GIF and animated WEBP are not Telegram animated-sticker formats.
+- WhatsApp ContentProvider registration and animated WEBP decoding/encoding have not yet been verified on a physical Android device.
+- No physical-device installation, performance, accessibility, or end-to-end sharing test has been completed.
 
 ## Build and verification
 
-GitHub Actions in `.github/workflows/android-ci.yml` builds a debug APK and runs JVM unit tests. A successful CI artifact is only a build output; it is not proof of installation or complete feature behavior on a physical Android device.
+GitHub Actions builds the debug APK and runs JVM unit tests. CI success verifies compilation and automated tests only; it does not prove correct behavior on a physical phone or inside Telegram/WhatsApp.
+
+The current branch is under active development. Do not treat it as a release build until the complete agreed feature checklist, CI, installation, and real-device platform checks pass.
 
 ## Product constraints
 
-- Local-first and no paid API dependency.
+- Local-first; no paid API dependency.
 - Original artwork only.
-- No public deployment as part of this build.
-- Premium purchase UI remains unavailable until genuine billing is configured.
-- Do not label the app release-ready until the full feature checklist, installation, and device verification pass.
-
-## Remaining milestones
-
-1. Complete robust editor tools, including transparent cutout and full undo/redo.
-2. Implement GIF/video import, trimming, preview, and format-correct animated export.
-3. Complete pack persistence, asset files, import/export, and validation; test WhatsApp provider on an installed WhatsApp device.
-4. Integrate platform-correct Telegram and WhatsApp sticker-pack workflows.
-5. Add automated tests, accessibility/privacy checks, and real-device verification.
+- No public deployment as part of this development task.
+- Premium purchases remain unavailable until genuine billing is configured.
+- No APK is being presented as final until the agreed V1 scope is completed and verified.
