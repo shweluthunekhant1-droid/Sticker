@@ -1,6 +1,7 @@
 package com.freepix.stickerstudio
 
 import android.content.ContentValues
+import java.io.ByteArrayOutputStream
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -175,6 +176,18 @@ private fun StudioScreen() {
                 }
                 OutlinedButton(
                     onClick = {
+                        val uri = preview?.let { exportWebp(context, it) }
+                        if (uri != null) {
+                            Toast.makeText(context, "WEBP သိမ်းပြီးပါပြီ", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "WEBP ဖိုင်အရွယ်အစား သတ်မှတ်ချက်မမီပါ", Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    enabled = preview != null,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Static WEBP Export (512 × 512)", color = Gold) }
+                OutlinedButton(
+                    onClick = {
                         val uri = preview?.let { exportPng(context, it) }
                         if (uri != null) {
                             val send = Intent(Intent.ACTION_SEND).apply {
@@ -187,7 +200,7 @@ private fun StudioScreen() {
                     },
                     enabled = preview != null,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Telegram / WhatsApp သို့ Share", color = Gold) }
+                ) { Text("PNG ကို App များသို့ Share", color = Gold) }
             }
         } else {
             OutlinedTextField(
@@ -327,6 +340,44 @@ private fun exportPng(context: android.content.Context, bitmap: Bitmap): Uri? = 
     val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
     val ok = resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
     if (!ok) {
+        resolver.delete(uri, null, null)
+        return null
+    }
+    if (Build.VERSION.SDK_INT >= 29) {
+        resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+    }
+    uri
+}.getOrNull()
+
+private fun exportWebp(context: android.content.Context, bitmap: Bitmap): Uri? = runCatching {
+    if (bitmap.width != 512 || bitmap.height != 512) return null
+    var encoded: ByteArray? = null
+    for (quality in 90 downTo 30 step 5) {
+        val bytes = ByteArrayOutputStream().use { stream ->
+            bitmap.compress(Bitmap.CompressFormat.WEBP, quality, stream)
+            stream.toByteArray()
+        }
+        if (bytes.isNotEmpty() && bytes.size <= 512 * 1024) {
+            encoded = bytes
+            break
+        }
+    }
+    val data = encoded ?: return null
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "freepix_" + System.currentTimeMillis() + ".webp")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/webp")
+        if (Build.VERSION.SDK_INT >= 29) {
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FREEPIX")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+    }
+    val resolver = context.contentResolver
+    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+    val written = resolver.openOutputStream(uri)?.use { output ->
+        output.write(data)
+        true
+    } ?: false
+    if (!written) {
         resolver.delete(uri, null, null)
         return null
     }
