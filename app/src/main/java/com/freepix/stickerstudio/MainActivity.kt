@@ -246,7 +246,7 @@ private fun StudioScreen() {
                                     view.setVideoURI(animationUri)
                                     view.setOnPreparedListener { player ->
                                         player.isLooping = true
-                                        start()
+                                        view.start()
                                     }
                                 }
                             },
