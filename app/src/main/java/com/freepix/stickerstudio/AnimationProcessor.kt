@@ -129,22 +129,26 @@ object AnimationProcessor {
         }
         val destination = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
         var keepFile = false
-        val encoder = WebPAnimEncoder(
-            context,
-            512,
-            512,
-            WebPAnimEncoderOptions(
-                minimizeSize = true,
-                animParams = WebPMuxAnimParams(backgroundColor = 0, loopCount = 0)
-            )
-        )
-        val gif = isGif(context, uri)
-        val movie = if (gif) {
-            resolver.openInputStream(uri)?.use { Movie.decodeStream(it) } ?: return null
-        } else null
-        val retriever = if (!gif) MediaMetadataRetriever().apply { setDataSource(context, uri) } else null
+        var encoder: WebPAnimEncoder? = null
+        var retriever: MediaMetadataRetriever? = null
         try {
-            encoder.configure(
+            val activeEncoder = WebPAnimEncoder(
+                context,
+                512,
+                512,
+                WebPAnimEncoderOptions(
+                    minimizeSize = true,
+                    animParams = WebPMuxAnimParams(backgroundColor = 0, loopCount = 0)
+                )
+            )
+            encoder = activeEncoder
+            val gif = isGif(context, uri)
+            val movie = if (gif) {
+                resolver.openInputStream(uri)?.use { Movie.decodeStream(it) } ?: return null
+            } else null
+            if (!gif) retriever = MediaMetadataRetriever().apply { setDataSource(context, uri) }
+
+            activeEncoder.configure(
                 WebPConfig(
                     lossless = WebPConfig.COMPRESSION_LOSSY,
                     quality = 72f,
@@ -173,10 +177,10 @@ object AnimationProcessor {
                     } ?: return null
                     fitBitmap(raw).also { raw.recycle() }
                 }
-                encoder.addFrame(index.toLong() * frameDelay, frame)
+                activeEncoder.addFrame(index.toLong() * frameDelay, frame)
                 frame.recycle()
             }
-            encoder.assemble(span.toLong(), destination)
+            activeEncoder.assemble(span.toLong(), destination)
             val size = resolver.openFileDescriptor(destination, "r")?.use { it.statSize } ?: -1L
             if (size !in 1..(500L * 1024L)) return null
             if (Build.VERSION.SDK_INT >= 29) {
@@ -187,7 +191,7 @@ object AnimationProcessor {
             keepFile = true
             destination
         } finally {
-            encoder.release()
+            encoder?.release()
             retriever?.release()
             if (!keepFile) resolver.delete(destination, null, null)
         }
