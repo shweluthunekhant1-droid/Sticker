@@ -56,5 +56,5 @@ object MotionPathEngine {
     }
 
     private fun distance(a: MotionPoint, b: MotionPoint): Float =
-        hypot(b.x - a.x, b.y - a.y)
+        hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble()).toFloat()
 }
