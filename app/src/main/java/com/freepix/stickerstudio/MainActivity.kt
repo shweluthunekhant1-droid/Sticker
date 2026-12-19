@@ -435,6 +435,7 @@ private fun StudioScreen() {
                     }
                 }
                 }
+                EditorSection(title = "MANUAL CUTOUT") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { eraseMode = !eraseMode }, modifier = Modifier.weight(1f)) {
                         Text(if (eraseMode) "Manual Eraser: ON" else "Manual Eraser: OFF", color = Gold)
@@ -456,6 +457,8 @@ private fun StudioScreen() {
                     )
                     Text(brushRadius.toInt().toString(), color = Gold)
                 }
+                }
+                EditorSection(title = "TEXT & POSITION") {
                 OutlinedTextField(
                     value = caption,
                     onValueChange = { if (it != caption) pushEditorUndo(); caption = it.take(40) },
@@ -489,6 +492,7 @@ private fun StudioScreen() {
                     FilterChip(selected = captionColor == 0xFFD6B36A.toInt(), onClick = { pushEditorUndo(); captionColor = 0xFFD6B36A.toInt() }, label = { Text("Gold") })
                     FilterChip(selected = captionColor == 0xFFFF6B6B.toInt(), onClick = { pushEditorUndo(); captionColor = 0xFFFF6B6B.toInt() }, label = { Text("Red") })
                 }
+                }
                 OutlinedTextField(
                     value = packName,
                     onValueChange = { packName = it.take(32) },
@@ -503,6 +507,7 @@ private fun StudioScreen() {
                     label = { Text("Category") },
                     singleLine = true
                 )
+                EditorSection(title = "OUTLINE & DECORATION") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Outline", color = Cream)
                     Slider(
@@ -534,6 +539,7 @@ private fun StudioScreen() {
                     listOf("❤️", "⭐", "😂", "🔥", "✨").forEach { emoji ->
                         AssistChip(onClick = { pushEditorUndo(); caption = (caption + emoji).take(40) }, label = { Text(emoji) })
                     }
+                }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
