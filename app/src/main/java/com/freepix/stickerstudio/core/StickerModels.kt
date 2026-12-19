@@ -56,6 +56,23 @@ object StickerExportRules {
         return ExportValidation(errors.isEmpty(), errors)
     }
 
+    fun validateWhatsAppAnimated(
+        width: Int,
+        height: Int,
+        byteCount: Long,
+        hasTransparency: Boolean,
+        durationMillis: Long,
+        frameCount: Int
+    ): ExportValidation {
+        val errors = mutableListOf<String>()
+        if (width != 512 || height != 512) errors += "WhatsApp animated stickers must be 512 x 512"
+        if (byteCount !in 1..(500L * 1024L)) errors += "WhatsApp animated sticker must be at most 500 KB"
+        if (!hasTransparency) errors += "WhatsApp animated sticker background must be transparent"
+        if (durationMillis !in 1..10_000) errors += "WhatsApp animated sticker duration must be at most 10 seconds"
+        if (frameCount < 2) errors += "WhatsApp animated sticker must contain multiple frames"
+        return ExportValidation(errors.isEmpty(), errors)
+    }
+
     fun validateWhatsAppPack(stickerCount: Int): ExportValidation {
         val errors = mutableListOf<String>()
         if (stickerCount !in 3..30) errors += "WhatsApp packs must contain 3 to 30 stickers"
