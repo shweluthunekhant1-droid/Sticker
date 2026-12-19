@@ -71,6 +71,9 @@ private data class EraserMark(val x: Float, val y: Float, val radius: Float)
 private data class EditorSnapshot(
     val sourceUri: String?,
     val caption: String,
+    val captionSize: Float,
+    val captionColor: Int,
+    val captionY: Float,
     val outline: Float,
     val stickerBorder: Float,
     val stickerBorderColor: Int,
@@ -94,6 +97,11 @@ private fun StudioScreen() {
     val context = LocalContext.current
     var source by remember { mutableStateOf<Uri?>(null) }
     var caption by remember { mutableStateOf("") }
+    var captionSize by remember { mutableFloatStateOf(42f) }
+    var captionColor by remember { mutableIntStateOf(android.graphics.Color.WHITE) }
+    var captionY by remember { mutableFloatStateOf(468f) }
+    var captionSizeTracking by remember { mutableStateOf(false) }
+    var captionYTracking by remember { mutableStateOf(false) }
     var outline by remember { mutableFloatStateOf(5f) }
     var stickerBorder by remember { mutableFloatStateOf(0f) }
     var stickerBorderColor by remember { mutableIntStateOf(android.graphics.Color.WHITE) }
@@ -108,7 +116,7 @@ private fun StudioScreen() {
     var borderTracking by remember { mutableStateOf(false) }
     var brushTracking by remember { mutableStateOf(false) }
     fun currentEditorSnapshot() = EditorSnapshot(
-        source?.toString(), caption, outline, stickerBorder, stickerBorderColor,
+        source?.toString(), caption, captionSize, captionColor, captionY, outline, stickerBorder, stickerBorderColor,
         square, cutout, brushRadius, eraseMarks.toList()
     )
     fun pushEditorUndo() {
@@ -119,6 +127,9 @@ private fun StudioScreen() {
     fun restoreEditorSnapshot(snapshot: EditorSnapshot) {
         source = snapshot.sourceUri?.let(Uri::parse)
         caption = snapshot.caption
+        captionSize = snapshot.captionSize
+        captionColor = snapshot.captionColor
+        captionY = snapshot.captionY
         outline = snapshot.outline
         stickerBorder = snapshot.stickerBorder
         stickerBorderColor = snapshot.stickerBorderColor
@@ -198,13 +209,13 @@ private fun StudioScreen() {
             }
         }
     }
-    val preview = remember(source, caption, outline, square, cutout, eraseMarks, stickerBorder, stickerBorderColor) {
+    val preview = remember(source, caption, captionSize, captionColor, captionY, outline, square, cutout, eraseMarks, stickerBorder, stickerBorderColor) {
         source?.let { uri ->
             runCatching {
                 val raw = context.contentResolver.openInputStream(uri)?.use {
                     BitmapFactory.decodeStream(it)
                 } ?: error("Image unavailable")
-                renderSticker(raw, caption, outline.toInt(), square, cutout, eraseMarks, stickerBorder.toInt(), stickerBorderColor)
+                renderSticker(raw, caption, captionSize, captionColor, captionY, outline.toInt(), square, cutout, eraseMarks, stickerBorder.toInt(), stickerBorderColor)
             }.getOrNull()
         }
     }
@@ -431,6 +442,32 @@ private fun StudioScreen() {
                     label = { Text("Sticker စာသား") },
                     singleLine = true
                 )
+                Text("စာလုံးအရွယ်: ${captionSize.toInt()}", color = Cream, fontSize = 11.sp)
+                Slider(
+                    value = captionSize,
+                    onValueChange = {
+                        if (!captionSizeTracking) { pushEditorUndo(); captionSizeTracking = true }
+                        captionSize = it
+                    },
+                    onValueChangeFinished = { captionSizeTracking = false },
+                    valueRange = 18f..72f
+                )
+                Text("စာသားအမြင့်: ${captionY.toInt()}", color = Cream, fontSize = 11.sp)
+                Slider(
+                    value = captionY,
+                    onValueChange = {
+                        if (!captionYTracking) { pushEditorUndo(); captionYTracking = true }
+                        captionY = it
+                    },
+                    onValueChangeFinished = { captionYTracking = false },
+                    valueRange = 80f..480f
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = captionColor == android.graphics.Color.WHITE, onClick = { pushEditorUndo(); captionColor = android.graphics.Color.WHITE }, label = { Text("White") })
+                    FilterChip(selected = captionColor == android.graphics.Color.BLACK, onClick = { pushEditorUndo(); captionColor = android.graphics.Color.BLACK }, label = { Text("Black") })
+                    FilterChip(selected = captionColor == 0xFFD6B36A.toInt(), onClick = { pushEditorUndo(); captionColor = 0xFFD6B36A.toInt() }, label = { Text("Gold") })
+                    FilterChip(selected = captionColor == 0xFFFF6B6B.toInt(), onClick = { pushEditorUndo(); captionColor = 0xFFFF6B6B.toInt() }, label = { Text("Red") })
+                }
                 OutlinedTextField(
                     value = packName,
                     onValueChange = { packName = it.take(32) },
@@ -760,7 +797,7 @@ private fun removeFlatBackground(source: Bitmap): Bitmap {
     }
 }
 
-private fun renderSticker(source: Bitmap, caption: String, outline: Int, square: Boolean, cutout: Boolean, eraseMarks: List<EraserMark>, borderWidth: Int, borderColor: Int): Bitmap {
+private fun renderSticker(source: Bitmap, caption: String, captionSize: Float, captionColor: Int, captionY: Float, outline: Int, square: Boolean, cutout: Boolean, eraseMarks: List<EraserMark>, borderWidth: Int, borderColor: Int): Bitmap {
     val output = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(output)
     val prepared = if (cutout) removeFlatBackground(source) else source
@@ -798,16 +835,16 @@ private fun renderSticker(source: Bitmap, caption: String, outline: Int, square:
     if (caption.isNotBlank()) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
-            textSize = 42f
+            textSize = captionSize
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             style = Paint.Style.STROKE
             strokeWidth = outline.toFloat().coerceAtLeast(2f)
             color = android.graphics.Color.BLACK
         }
-        canvas.drawText(caption, 256f, 468f, paint)
+        canvas.drawText(caption, 256f, captionY, paint)
         paint.style = Paint.Style.FILL
-        paint.color = android.graphics.Color.WHITE
-        canvas.drawText(caption, 256f, 468f, paint)
+        paint.color = captionColor
+        canvas.drawText(caption, 256f, captionY, paint)
     }
     return output
 }
