@@ -62,11 +62,20 @@ class WhatsAppStickerProvider : ContentProvider() {
             val animated = obj.optBoolean("animated", false)
             val uri = runCatching { Uri.parse(obj.optString("uri")) }.getOrNull() ?: continue
             if (packName.isBlank() || uri.scheme.isNullOrBlank()) continue
+            // Bound reads before allocating the full file: pack metadata queries may be
+            // repeated by WhatsApp and must not load arbitrarily large user files into memory.
+            val maxBytes = if (animated) 500 * 1024 else 100 * 1024
             val bytes = runCatching {
                 ctx.contentResolver.openInputStream(uri)?.use { input ->
-                    val data = input.readBytes()
-                    if (data.size > (if (animated) 500 * 1024 else 100 * 1024)) return@use null
-                    data
+                    val output = ByteArrayOutputStream(minOf(maxBytes, 64 * 1024))
+                    val buffer = ByteArray(8 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > maxBytes) return@use null
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
                 }
             }.getOrNull() ?: continue
             if (bytes.isEmpty()) continue
