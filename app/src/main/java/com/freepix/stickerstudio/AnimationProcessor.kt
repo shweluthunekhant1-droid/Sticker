@@ -14,6 +14,11 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import com.freepix.stickerstudio.core.SimpleGifEncoder
+import com.aureusapps.android.webpandroid.encoder.WebPAnimEncoder
+import com.aureusapps.android.webpandroid.encoder.WebPAnimEncoderOptions
+import com.aureusapps.android.webpandroid.encoder.WebPMuxAnimParams
+import com.aureusapps.android.webpandroid.encoder.WebPConfig
+import com.aureusapps.android.webpandroid.encoder.WebPPreset
 import java.io.ByteArrayOutputStream
 
 object AnimationProcessor {
@@ -104,6 +109,88 @@ object AnimationProcessor {
         val bytes = output.toByteArray()
         if (bytes.isEmpty() || bytes.size > 10 * 1024 * 1024) return null
         saveBytes(context, "freepix_animation_${System.currentTimeMillis()}.gif", "image/gif", bytes)
+    }.getOrNull()
+
+    fun exportAnimatedWebp(context: Context, uri: Uri, startMillis: Int, endMillis: Int): Uri? = runCatching {
+        val total = durationMillis(context, uri) ?: return null
+        val start = startMillis.coerceIn(0, (total - 100).coerceAtLeast(0))
+        val end = endMillis.coerceIn(start + 100, total).coerceAtMost(start + 10_000)
+        val span = (end - start).coerceAtLeast(100)
+        val frameCount = (span / 100).coerceIn(2, 100)
+        val frameDelay = (span / frameCount).coerceAtLeast(8)
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "freepix_animated_${System.currentTimeMillis()}.webp")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/webp")
+            if (Build.VERSION.SDK_INT >= 29) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FREEPIX")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val destination = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        var keepFile = false
+        val encoder = WebPAnimEncoder(
+            context,
+            512,
+            512,
+            WebPAnimEncoderOptions(
+                minimizeSize = true,
+                animParams = WebPMuxAnimParams(backgroundColor = 0, loopCount = 0)
+            )
+        )
+        val gif = isGif(context, uri)
+        val movie = if (gif) {
+            resolver.openInputStream(uri)?.use { Movie.decodeStream(it) } ?: return null
+        } else null
+        val retriever = if (!gif) MediaMetadataRetriever().apply { setDataSource(context, uri) } else null
+        try {
+            encoder.configure(
+                WebPConfig(
+                    lossless = WebPConfig.COMPRESSION_LOSSY,
+                    quality = 72f,
+                    method = 6,
+                    alphaCompression = WebPConfig.ALPHA_COMPRESSION_WITH_LOSSLESS,
+                    alphaFiltering = WebPConfig.ALPHA_FILTERING_BEST,
+                    exact = true,
+                    lowMemory = true
+                ),
+                WebPPreset.WEBP_PRESET_PICTURE
+            )
+            for (index in 0 until frameCount) {
+                val time = (start + index * frameDelay).coerceAtMost(end - 1)
+                val frame = if (movie != null) {
+                    drawMovieFrame(movie, time)
+                } else {
+                    val raw = if (Build.VERSION.SDK_INT >= 27) {
+                        retriever!!.getScaledFrameAtTime(
+                            time * 1000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST,
+                            512,
+                            512
+                        )
+                    } else {
+                        retriever!!.getFrameAtTime(time * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
+                    } ?: return null
+                    fitBitmap(raw).also { raw.recycle() }
+                }
+                encoder.addFrame(index.toLong() * frameDelay, frame)
+                frame.recycle()
+            }
+            encoder.assemble(span.toLong(), destination)
+            val size = resolver.openFileDescriptor(destination, "r")?.use { it.statSize } ?: -1L
+            if (size !in 1..(500L * 1024L)) return null
+            if (Build.VERSION.SDK_INT >= 29) {
+                resolver.update(destination, ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                }, null, null)
+            }
+            keepFile = true
+            destination
+        } finally {
+            encoder.release()
+            retriever?.release()
+            if (!keepFile) resolver.delete(destination, null, null)
+        }
     }.getOrNull()
 
     private fun drawMovieFrame(movie: Movie, timeMillis: Int): Bitmap {
