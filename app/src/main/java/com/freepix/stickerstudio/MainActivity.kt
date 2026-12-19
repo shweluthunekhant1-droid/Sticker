@@ -12,6 +12,8 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.widget.Toast
+import com.freepix.stickerstudio.core.StickerExportFormat
+import com.freepix.stickerstudio.core.StickerExportRules
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -187,7 +189,7 @@ private fun StudioScreen() {
                         if (uri != null) {
                             Toast.makeText(context, "WEBP သိမ်းပြီးပါပြီ", Toast.LENGTH_SHORT).show()
                         } else {
-                            Toast.makeText(context, "WEBP ဖိုင်အရွယ်အစား သတ်မှတ်ချက်မမီပါ", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "နောက်ခံပွင့်လင်းမှုရှိပြီး 512 KB အောက်ဖြစ်ရန် လိုအပ်သည်", Toast.LENGTH_LONG).show()
                         }
                     },
                     enabled = preview != null,
@@ -413,6 +415,15 @@ private fun exportPng(context: android.content.Context, bitmap: Bitmap): Uri? = 
     uri
 }.getOrNull()
 
+private fun hasTransparentPixels(bitmap: Bitmap): Boolean {
+    val row = IntArray(bitmap.width)
+    for (y in 0 until bitmap.height) {
+        bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+        if (row.any { android.graphics.Color.alpha(it) < 255 }) return true
+    }
+    return false
+}
+
 private fun exportWebp(context: android.content.Context, bitmap: Bitmap): Uri? = runCatching {
     if (bitmap.width != 512 || bitmap.height != 512) return null
     var encoded: ByteArray? = null
@@ -427,6 +438,11 @@ private fun exportWebp(context: android.content.Context, bitmap: Bitmap): Uri? =
         }
     }
     val data = encoded ?: return null
+    val validation = StickerExportRules.validateStatic(
+        bitmap.width, bitmap.height, data.size.toLong(), StickerExportFormat.WEBP,
+        hasTransparency = hasTransparentPixels(bitmap)
+    )
+    if (!validation.valid) return null
     val values = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, "freepix_" + System.currentTimeMillis() + ".webp")
         put(MediaStore.Images.Media.MIME_TYPE, "image/webp")
