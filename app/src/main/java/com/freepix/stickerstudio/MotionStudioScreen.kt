@@ -129,16 +129,21 @@ fun MotionStudioScreen(sticker: Bitmap?, onSaved: (Uri, String) -> Unit = { _, _
             }
             Button(
                 onClick = {
-                    val image = sticker
+                    val image = sticker?.copy(Bitmap.Config.ARGB_8888, false)
                     if (image == null || points.size < 2) {
+                        image?.recycle()
                         Toast.makeText(context, "Sticker ပုံနဲ့ လမ်းကြောင်းအရင်ရွေးပါ", Toast.LENGTH_SHORT).show()
                     } else {
                         scope.launch {
                             exporting = true
-                            val saved = withContext(Dispatchers.IO) {
-                                MotionPathProcessor.exportGif(context, image, points, duration.toInt(), scale, rotateAlongPath)
+                            val saved = try {
+                                withContext(Dispatchers.IO) {
+                                    MotionPathProcessor.exportGif(context, image, points, duration.toInt(), scale, rotateAlongPath)
+                                }
+                            } finally {
+                                if (!image.isRecycled) image.recycle()
+                                exporting = false
                             }
-                            exporting = false
                             if (saved != null) {
                                 lastSavedUri = saved
                                 lastSavedMime = "image/gif"
@@ -159,14 +164,18 @@ fun MotionStudioScreen(sticker: Bitmap?, onSaved: (Uri, String) -> Unit = { _, _
         }
         OutlinedButton(
             onClick = {
-                val image = sticker
+                val image = sticker?.copy(Bitmap.Config.ARGB_8888, false)
                 if (image != null && points.size >= 2) {
                     scope.launch {
                         exporting = true
-                        val saved = withContext(Dispatchers.IO) {
-                            MotionPathProcessor.exportAnimatedWebp(context, image, points, duration.toInt(), scale, rotateAlongPath)
+                        val saved = try {
+                            withContext(Dispatchers.IO) {
+                                MotionPathProcessor.exportAnimatedWebp(context, image, points, duration.toInt(), scale, rotateAlongPath)
+                            }
+                        } finally {
+                            if (!image.isRecycled) image.recycle()
+                            exporting = false
                         }
-                        exporting = false
                         if (saved != null) {
                             lastSavedUri = saved
                             lastSavedMime = "image/webp"
