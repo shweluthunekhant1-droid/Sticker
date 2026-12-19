@@ -65,7 +65,7 @@ class WhatsAppStickerProvider : ContentProvider() {
             val bytes = runCatching {
                 ctx.contentResolver.openInputStream(uri)?.use { input ->
                     val data = input.readBytes()
-                    if (data.size > 100 * 1024) return@use null
+                    if (data.size > (if (animated) 500 * 1024 else 100 * 1024)) return@use null
                     data
                 }
             }.getOrNull() ?: continue
@@ -161,7 +161,7 @@ class WhatsAppStickerProvider : ContentProvider() {
                 packs.filter { it.id == segments[1] }.forEach { pack ->
                     cursor.addRow(arrayOf(
                         pack.id, pack.name, "FREEPIX", "tray.png",
-                        "", "", "", "", "", "", "1", 0, 0
+                        "", "", "", "", "", "", "1", 0, if (pack.animated) 1 else 0
                     ))
                 }
                 cursor.setNotificationUri(context?.contentResolver, uri)
