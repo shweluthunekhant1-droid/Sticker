@@ -232,7 +232,8 @@ private fun StudioScreen() {
         }
     }
     DisposableEffect(preview) {
-        onDispose { if (preview != null && !preview.isRecycled) preview.recycle() }
+        val ownedPreview = preview
+        onDispose { ownedPreview?.let { if (!it.isRecycled) it.recycle() } }
     }
 
     Column(Modifier.fillMaxSize().background(Ink).padding(16.dp)) {
@@ -262,8 +263,8 @@ private fun StudioScreen() {
                     Modifier.fillMaxWidth().height(220.dp).background(Panel, RoundedCornerShape(18.dp)).padding(12.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (preview != null) {
-                        Image(preview.asImageBitmap(), "Sticker preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    preview?.let { previewBitmap ->
+                        Image(previewBitmap.asImageBitmap(), "Sticker preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                         Canvas(
                             Modifier.fillMaxSize().pointerInput(eraseMode, brushRadius, source) {
                                 if (eraseMode) {
@@ -798,7 +799,8 @@ private fun StickerThumbnail(uri: String) {
         }
     }
     DisposableEffect(bitmap) {
-        onDispose { if (bitmap != null && !bitmap.isRecycled) bitmap.recycle() }
+        val ownedBitmap = bitmap
+        onDispose { ownedBitmap?.let { if (!it.isRecycled) it.recycle() } }
     }
     if (bitmap != null) {
         Image(
@@ -1033,8 +1035,8 @@ private fun AnimatedGifPreview(uri: Uri, durationMillis: Int) {
     DisposableEffect(bitmap) {
         onDispose { if (bitmap != null && !bitmap.isRecycled) bitmap.recycle() }
     }
-    if (bitmap != null) {
-        Image(bitmap.asImageBitmap(), "Animated GIF preview", Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Fit)
+    bitmap?.let { previewBitmap ->
+        Image(previewBitmap.asImageBitmap(), "Animated GIF preview", Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Fit)
     } else {
         Text("GIF Preview မရနိုင်ပါ", color = Color.Gray, fontSize = 10.sp)
     }
