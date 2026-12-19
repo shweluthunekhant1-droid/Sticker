@@ -9,7 +9,7 @@ Implemented in the current feature branch:
 - Square crop, caption text, outline control, caption undo/redo, offline flat-background cutout, and touch-based manual eraser with adjustable brush size.
 - PNG export to Pictures/FREEPIX, transparent static WEBP export, and share-sheet handoff for PNG/WEBP.
 - WhatsApp static sticker ContentProvider for eligible local packs (3–30 transparent 512 × 512 WEBP files, each up to 100 KB), including a generated PNG tray icon and per-pack add action.
-- Local sticker metadata persistence.
+- Local sticker metadata persistence and validated ZIP pack import/export.
 - Pack name and category metadata, search, favorites, rename, and delete controls.
 - Unit-tested pack catalog search, category filtering, favorites, rename, and delete rules.
 
