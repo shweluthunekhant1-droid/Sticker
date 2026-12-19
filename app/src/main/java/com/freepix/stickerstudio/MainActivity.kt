@@ -54,7 +54,8 @@ private data class SavedSticker(
     val pack: String,
     val uri: String,
     val category: String = "General",
-    val favorite: Boolean = false
+    val favorite: Boolean = false,
+    val mimeType: String = "image/png"
 )
 
 @Composable
@@ -185,6 +186,27 @@ private fun StudioScreen() {
                 }
                 OutlinedButton(
                     onClick = {
+                        preview?.let { image ->
+                            val uri = exportWebp(context, image)
+                            if (uri != null) {
+                                library = library + SavedSticker(
+                                    packName.trim().ifBlank { "My Stickers" },
+                                    uri.toString(),
+                                    category.trim().ifBlank { "General" },
+                                    mimeType = "image/webp"
+                                )
+                                writePack(context, library)
+                                Toast.makeText(context, "WhatsApp အတွက် WEBP Sticker Pack ထဲ သိမ်းပြီးပါပြီ", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Transparent WEBP ကို 512 KB အောက်ဖြစ်အောင် ပြင်ပါ", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    enabled = preview != null,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("WEBP Sticker ကို Pack ထဲသိမ်းရန်", color = Gold) }
+                OutlinedButton(
+                    onClick = {
                         val uri = preview?.let { exportWebp(context, it) }
                         if (uri != null) {
                             Toast.makeText(context, "WEBP သိမ်းပြီးပါပြီ", Toast.LENGTH_SHORT).show()
@@ -287,10 +309,18 @@ private fun StudioScreen() {
             }
             val packNames = library.map { it.pack }.distinct()
             if (packNames.isNotEmpty()) {
-                Text("Pack ဖျက်ရန်", color = Gold)
+                Text("WhatsApp Sticker Pack", color = Gold)
                 packNames.forEach { name ->
+                    val eligible = library.filter { it.pack == name && it.mimeType == "image/webp" }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(name, color = Cream, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text(name, color = Cream)
+                            Text("WEBP: ${eligible.size}/30 (အနည်းဆုံး 3 ခု)", color = Color.Gray, fontSize = 10.sp)
+                        }
+                        TextButton(
+                            onClick = { launchWhatsAppPack(context, name, library) },
+                            enabled = eligible.size in 3..30
+                        ) { Text("WhatsApp ထည့်ရန်", color = Gold) }
                         TextButton(onClick = {
                             library = library.filterNot { it.pack == name }
                             writePack(context, library)
@@ -415,6 +445,33 @@ private fun exportPng(context: android.content.Context, bitmap: Bitmap): Uri? = 
     uri
 }.getOrNull()
 
+private fun launchWhatsAppPack(
+    context: android.content.Context,
+    packName: String,
+    stickers: List<SavedSticker>
+) {
+    val packItems = stickers.filter { it.pack == packName && it.mimeType == "image/webp" }
+    if (packItems.size !in 3..30) {
+        Toast.makeText(context, "WhatsApp Pack တစ်ခုတွင် WEBP Sticker ၃ ခုမှ ၃၀ ခုအထိ လိုအပ်သည်", Toast.LENGTH_LONG).show()
+        return
+    }
+    val id = whatsappPackId(packName)
+    val intent = Intent("com.whatsapp.intent.action.ENABLE_STICKER_PACK").apply {
+        setPackage("com.whatsapp")
+        putExtra("sticker_pack_id", id)
+        putExtra("sticker_pack_authority", WhatsAppStickerProvider.AUTHORITY)
+        putExtra("sticker_pack_name", packName)
+    }
+    runCatching { context.startActivity(intent) }.onFailure {
+        Toast.makeText(context, "WhatsApp မတွေ့ပါ သို့မဟုတ် Pack ကို မထည့်နိုင်ပါ", Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun whatsappPackId(name: String): String {
+    val slug = name.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(28).ifBlank { "pack" }
+    return "fp_${slug}_${name.hashCode().toUInt().toString(36)}"
+}
+
 private fun hasTransparentPixels(bitmap: Bitmap): Boolean {
     val row = IntArray(bitmap.width)
     for (y in 0 until bitmap.height) {
@@ -476,7 +533,8 @@ private fun readPack(context: android.content.Context): List<SavedSticker> = run
             item.getString("pack"),
             item.getString("uri"),
             item.optString("category", "General"),
-            item.optBoolean("favorite", false)
+            item.optBoolean("favorite", false),
+            item.optString("mimeType", "image/png")
         )
     }
 }.getOrDefault(emptyList())
@@ -490,6 +548,7 @@ private fun writePack(context: android.content.Context, items: List<SavedSticker
                 .put("uri", it.uri)
                 .put("category", it.category)
                 .put("favorite", it.favorite)
+                .put("mimeType", it.mimeType)
         )
     }
     context.getSharedPreferences("freepix", 0).edit().putString("stickers", array.toString()).apply()
