@@ -239,6 +239,24 @@ private fun StudioScreen() {
     Column(Modifier.fillMaxSize().background(Ink).padding(16.dp)) {
         Text("FREEPIX", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 5.sp)
         Text("STICKER STUDIO", color = Cream, fontSize = 11.sp, letterSpacing = 3.sp)
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier.fillMaxWidth().height(112.dp).background(Panel, RoundedCornerShape(18.dp)).padding(14.dp)
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val cx = size.width * 0.82f
+                val cy = size.height * 0.50f
+                drawCircle(Gold.copy(alpha = 0.10f), radius = size.height * 0.49f, center = androidx.compose.ui.geometry.Offset(cx, cy))
+                drawCircle(Gold.copy(alpha = 0.20f), radius = size.height * 0.34f, center = androidx.compose.ui.geometry.Offset(cx, cy))
+                drawRoundRect(Cream.copy(alpha = 0.95f), topLeft = androidx.compose.ui.geometry.Offset(cx - 22.dp.toPx(), cy - 25.dp.toPx()), size = androidx.compose.ui.geometry.Size(44.dp.toPx(), 50.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(9.dp.toPx()))
+                drawRoundRect(Gold, topLeft = androidx.compose.ui.geometry.Offset(cx - 14.dp.toPx(), cy - 17.dp.toPx()), size = androidx.compose.ui.geometry.Size(28.dp.toPx(), 34.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()))
+            }
+            Column(Modifier.align(Alignment.CenterStart)) {
+                Text("CREATE YOUR WORLD", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("Make it a sticker.", color = Cream, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                Text("DESIGN  •  ANIMATE  •  SHARE", color = Color.LightGray, fontSize = 8.sp, letterSpacing = 1.sp)
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !showLibrary, onClick = { showLibrary = false; showMotionStudio = false }, label = { Text("EDITOR") })
