@@ -220,10 +220,16 @@ private fun StudioScreen() {
                 ) {
                     Text(if (cutout) "နောက်ခံဖယ်ရှားမှု: ON" else "နောက်ခံဖယ်ရှားမှု: OFF (Flat background)", color = Gold)
                 }
-                OutlinedButton(
-                    onClick = { animationPicker.launch("*/*") },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("GIF / Video Import", color = Gold) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { animationPicker.launch("image/gif") },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("GIF Import", color = Gold) }
+                    OutlinedButton(
+                        onClick = { animationPicker.launch("video/*") },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Video Import", color = Gold) }
+                }
                 if (animationUri != null) {
                     Text(
                         "Animation: ${if (animationIsGif) "GIF" else "Video"} • ${animationDurationMs} ms",
@@ -339,7 +345,7 @@ private fun StudioScreen() {
                                 context.startActivity(Intent.createChooser(send, "Share animated sticker"))
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Animated GIF Share", color = Gold) }
+                        ) { Text("Animated File Share", color = Gold) }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
