@@ -10,6 +10,7 @@ import android.os.ParcelFileDescriptor
 import java.io.File
 import java.io.FileOutputStream
 import org.json.JSONArray
+import com.freepix.stickerstudio.core.StickerExportRules
 import java.io.FileNotFoundException
 
 /**
@@ -69,13 +70,26 @@ class WhatsAppStickerProvider : ContentProvider() {
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             if (bounds.outWidth != 512 || bounds.outHeight != 512) continue
+            val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
+            val transparent = hasTransparentPixel(bitmap)
+            bitmap.recycle()
+            if (!StickerExportRules.validateWhatsAppStatic(512, 512, bytes.size.toLong(), transparent).valid) continue
             val itemIndex = grouped.getOrPut(packName) { mutableListOf() }.size
             grouped[packName]?.add(Item("sticker_$itemIndex.webp", uri, bytes.size))
         }
         return grouped.mapNotNull { (name, items) ->
-            if (items.size !in 3..30) null
+            if (!StickerExportRules.validateWhatsAppPack(items.size).valid) null
             else Pack(packId(name), name, items.toList())
         }
+    }
+
+    private fun hasTransparentPixel(bitmap: android.graphics.Bitmap): Boolean {
+        val row = IntArray(bitmap.width)
+        for (y in 0 until bitmap.height) {
+            bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+            if (row.any { android.graphics.Color.alpha(it) < 255 }) return true
+        }
+        return false
     }
 
     private fun packId(name: String): String {
