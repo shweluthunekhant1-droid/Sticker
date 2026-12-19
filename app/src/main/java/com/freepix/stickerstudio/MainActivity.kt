@@ -41,6 +41,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 private val Ink = Color(0xFF090909)
 private val Panel = Color(0xFF171717)
@@ -85,10 +89,31 @@ private fun StudioScreen() {
     var favoritesOnly by remember { mutableStateOf(false) }
     var renameFrom by remember { mutableStateOf("") }
     var renameTo by remember { mutableStateOf("") }
+    var pendingExportPack by remember { mutableStateOf<String?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
         source = it
         eraseMarks = emptyList()
+    }
+    val exportPackPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { target ->
+        val name = pendingExportPack
+        if (target != null && name != null) {
+            val success = exportPackZip(context, name, library, target)
+            Toast.makeText(context, if (success) "Pack ZIP Export ပြီးပါပြီ" else "Pack ZIP Export မအောင်မြင်ပါ", Toast.LENGTH_LONG).show()
+        }
+        pendingExportPack = null
+    }
+    val importPackPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { sourceUri ->
+        if (sourceUri != null) {
+            val imported = importPackZip(context, sourceUri, library)
+            if (imported != null) {
+                library = library + imported
+                writePack(context, library)
+                Toast.makeText(context, "Pack ${imported.size} ခု Import ပြီးပါပြီ", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(context, "ZIP ဖိုင် သို့မဟုတ် Sticker အချက်အလက် မမှန်ပါ", Toast.LENGTH_LONG).show()
+            }
+        }
     }
     val preview = remember(source, caption, outline, square, cutout, eraseMarks) {
         source?.let { uri ->
@@ -308,6 +333,10 @@ private fun StudioScreen() {
                 label = { Text("Pack / Category ရှာရန်") },
                 singleLine = true
             )
+            OutlinedButton(
+                onClick = { importPackPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Sticker Pack ZIP Import", color = Gold) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterChip(selected = !favoritesOnly, onClick = { favoritesOnly = false }, label = { Text("အားလုံး") })
                 FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = true }, label = { Text("အကြိုက်ဆုံး") })
@@ -388,6 +417,10 @@ private fun StudioScreen() {
                             onClick = { launchWhatsAppPack(context, name, library) },
                             enabled = eligible.size in 3..30
                         ) { Text("WhatsApp ထည့်ရန်", color = Gold) }
+                        TextButton(onClick = {
+                            pendingExportPack = name
+                            exportPackPicker.launch("${name.replace(Regex("[^A-Za-z0-9_-]"), "_")}.freepix.zip")
+                        }) { Text("ZIP Export", color = Gold) }
                         TextButton(onClick = {
                             library = library.filterNot { it.pack == name }
                             writePack(context, library)
@@ -512,6 +545,142 @@ private fun exportPng(context: android.content.Context, bitmap: Bitmap): Uri? = 
     val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
     val ok = resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
     if (!ok) {
+        resolver.delete(uri, null, null)
+        return null
+    }
+    if (Build.VERSION.SDK_INT >= 29) {
+        resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+    }
+    uri
+}.getOrNull()
+
+private fun exportPackZip(
+    context: android.content.Context,
+    packName: String,
+    library: List<SavedSticker>,
+    destination: Uri
+): Boolean = runCatching {
+    val items = library.filter { it.pack == packName }
+    if (items.isEmpty() || items.size > 120) return false
+    val manifest = JSONObject().put("formatVersion", 1).put("packName", packName)
+    val manifestItems = JSONArray()
+    val output = context.contentResolver.openOutputStream(destination) ?: return false
+    ZipOutputStream(output).use { zip ->
+        items.forEachIndexed { index, item ->
+            val bytes = context.contentResolver.openInputStream(Uri.parse(item.uri))?.use { it.readBytes() } ?: return false
+            if (bytes.isEmpty() || bytes.size > 512 * 1024) return false
+            val extension = if (item.mimeType == "image/webp") "webp" else "png"
+            val entryName = "stickers/$index.$extension"
+            zip.putNextEntry(ZipEntry(entryName))
+            zip.write(bytes)
+            zip.closeEntry()
+            manifestItems.put(
+                JSONObject()
+                    .put("entry", entryName)
+                    .put("mimeType", item.mimeType)
+                    .put("category", item.category)
+                    .put("favorite", item.favorite)
+            )
+        }
+        manifest.put("stickers", manifestItems)
+        zip.putNextEntry(ZipEntry("manifest.json"))
+        zip.write(manifest.toString().toByteArray(Charsets.UTF_8))
+        zip.closeEntry()
+    }
+    true
+}.getOrDefault(false)
+
+private fun importPackZip(
+    context: android.content.Context,
+    source: Uri,
+    existing: List<SavedSticker>
+): List<SavedSticker>? = runCatching {
+    val entries = linkedMapOf<String, ByteArray>()
+    var total = 0L
+    val input = context.contentResolver.openInputStream(source) ?: return null
+    ZipInputStream(input).use { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            if (entry.isDirectory) continue
+            if (entry.name.startsWith("/") || entry.name.contains("..") || entry.name !in listOf("manifest.json") && !entry.name.startsWith("stickers/")) return null
+            if (entries.size >= 122) return null
+            val bytes = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = zip.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > 20L * 1024L * 1024L) return null
+                bytes.write(buffer, 0, count)
+            }
+            entries[entry.name] = bytes.toByteArray()
+            zip.closeEntry()
+        }
+    }
+    val manifestBytes = entries["manifest.json"] ?: return null
+    val manifest = JSONObject(String(manifestBytes, Charsets.UTF_8))
+    if (manifest.optInt("formatVersion", 0) != 1) return null
+    val baseName = manifest.optString("packName").trim().take(32)
+    if (baseName.isBlank()) return null
+    val array = manifest.optJSONArray("stickers") ?: return null
+    if (array.length() !in 1..120) return null
+    val occupied = existing.map { it.pack }.toSet()
+    var packName = baseName
+    var suffix = 2
+    while (packName in occupied) {
+        val tail = " ($suffix)"
+        packName = baseName.take(32 - tail.length) + tail
+        suffix++
+        if (suffix > 100) return null
+    }
+    data class ImportItem(val bytes: ByteArray, val mime: String, val category: String, val favorite: Boolean)
+    val ready = mutableListOf<ImportItem>()
+    for (i in 0 until array.length()) {
+        val item = array.optJSONObject(i) ?: return null
+        val entryName = item.optString("entry")
+        if (!entryName.startsWith("stickers/") || entryName.contains("..")) return null
+        val bytes = entries[entryName] ?: return null
+        val mime = item.optString("mimeType")
+        if (mime !in setOf("image/png", "image/webp") || bytes.isEmpty() || bytes.size > 512 * 1024) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth != 512 || bounds.outHeight != 512) return null
+        ready += ImportItem(bytes, mime, item.optString("category", "General").take(24), item.optBoolean("favorite", false))
+    }
+    val saved = mutableListOf<SavedSticker>()
+    ready.forEachIndexed { index, item ->
+        val ext = if (item.mime == "image/webp") "webp" else "png"
+        val uri = saveStickerBytes(context, "freepix_import_${System.currentTimeMillis()}_$index.$ext", item.mime, item.bytes)
+            ?: run {
+                saved.forEach { context.contentResolver.delete(Uri.parse(it.uri), null, null) }
+                return null
+            }
+        saved += SavedSticker(packName, uri.toString(), item.category, item.favorite, item.mime)
+    }
+    saved
+}.getOrNull()
+
+private fun saveStickerBytes(
+    context: android.content.Context,
+    fileName: String,
+    mimeType: String,
+    bytes: ByteArray
+): Uri? = runCatching {
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+        put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+        if (Build.VERSION.SDK_INT >= 29) {
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FREEPIX")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+    }
+    val resolver = context.contentResolver
+    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+    val success = resolver.openOutputStream(uri)?.use {
+        it.write(bytes)
+        true
+    } ?: false
+    if (!success) {
         resolver.delete(uri, null, null)
         return null
     }
