@@ -6,12 +6,15 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Paint
+import android.graphics.Movie
+import android.media.MediaMetadataRetriever
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.widget.Toast
+import android.widget.VideoView
 import com.freepix.stickerstudio.core.StickerExportFormat
 import com.freepix.stickerstudio.core.StickerExportRules
 import androidx.activity.ComponentActivity
@@ -36,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +49,10 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Ink = Color(0xFF090909)
 private val Panel = Color(0xFF171717)
@@ -92,10 +100,29 @@ private fun StudioScreen() {
     var renameFrom by remember { mutableStateOf("") }
     var renameTo by remember { mutableStateOf("") }
     var pendingExportPack by remember { mutableStateOf<String?>(null) }
+    var animationUri by remember { mutableStateOf<Uri?>(null) }
+    var animationIsGif by remember { mutableStateOf(true) }
+    var animationDurationMs by remember { mutableIntStateOf(1000) }
+    var trimStartMs by remember { mutableIntStateOf(0) }
+    var trimEndMs by remember { mutableIntStateOf(1000) }
+    var exportingAnimation by remember { mutableStateOf(false) }
+    var lastAnimationUri by remember { mutableStateOf<Uri?>(null) }
+    val scope = rememberCoroutineScope()
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
         source = it
         eraseMarks = emptyList()
+    }
+    val animationPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { picked ->
+        animationUri = picked
+        lastAnimationUri = null
+        if (picked != null) {
+            animationIsGif = AnimationProcessor.isGif(context, picked)
+            val duration = AnimationProcessor.durationMillis(context, picked) ?: 1000
+            animationDurationMs = duration.coerceIn(200, 10_000)
+            trimStartMs = 0
+            trimEndMs = animationDurationMs
+        }
     }
     val exportPackPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { target ->
         val name = pendingExportPack
@@ -189,6 +216,97 @@ private fun StudioScreen() {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (cutout) "နောက်ခံဖယ်ရှားမှု: ON" else "နောက်ခံဖယ်ရှားမှု: OFF (Flat background)", color = Gold)
+                }
+                OutlinedButton(
+                    onClick = { animationPicker.launch("*/*") },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("GIF / Video Import", color = Gold) }
+                if (animationUri != null) {
+                    Text(
+                        "Animation: ${if (animationIsGif) "GIF" else "Video"} • ${animationDurationMs} ms",
+                        color = Gold,
+                        fontSize = 11.sp
+                    )
+                    if (animationIsGif) {
+                        AnimatedGifPreview(animationUri!!, animationDurationMs)
+                    } else {
+                        AndroidView(
+                            factory = { viewContext ->
+                                VideoView(viewContext).apply {
+                                    tag = animationUri
+                                    setVideoURI(animationUri)
+                                    setOnPreparedListener { player ->
+                                        player.isLooping = true
+                                        start()
+                                    }
+                                }
+                            },
+                            update = { view ->
+                                if (view.tag != animationUri) {
+                                    view.tag = animationUri
+                                    view.setVideoURI(animationUri)
+                                    view.setOnPreparedListener { player ->
+                                        player.isLooping = true
+                                        start()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(150.dp)
+                        )
+                    }
+                    Text("Trim Start: ${trimStartMs} ms", color = Cream, fontSize = 10.sp)
+                    Slider(
+                        value = trimStartMs.toFloat(),
+                        onValueChange = { trimStartMs = it.toInt().coerceIn(0, (trimEndMs - 100).coerceAtLeast(0)) },
+                        valueRange = 0f..(animationDurationMs - 100).coerceAtLeast(0).toFloat()
+                    )
+                    Text("Trim End: ${trimEndMs} ms", color = Cream, fontSize = 10.sp)
+                    Slider(
+                        value = trimEndMs.toFloat(),
+                        onValueChange = { trimEndMs = it.toInt().coerceIn(trimStartMs + 100, animationDurationMs) },
+                        valueRange = (trimStartMs + 100).coerceAtMost(animationDurationMs).toFloat()..animationDurationMs.toFloat()
+                    )
+                    Button(
+                        onClick = {
+                            val uri = animationUri ?: return@Button
+                            scope.launch {
+                                exportingAnimation = true
+                                val saved = withContext(Dispatchers.IO) {
+                                    AnimationProcessor.exportGif(context, uri, trimStartMs, trimEndMs)
+                                }
+                                exportingAnimation = false
+                                if (saved != null) {
+                                    lastAnimationUri = saved
+                                    library = library + SavedSticker(
+                                        packName.trim().ifBlank { "My Stickers" },
+                                        saved.toString(),
+                                        category.trim().ifBlank { "General" },
+                                        mimeType = "image/gif"
+                                    )
+                                    writePack(context, library)
+                                    Toast.makeText(context, "Animated GIF ကို Pictures/FREEPIX နှင့် Pack ထဲသိမ်းပြီးပါပြီ", Toast.LENGTH_LONG).show()
+                                } else {
+                                    Toast.makeText(context, "GIF Export မအောင်မြင်ပါ", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
+                        enabled = !exportingAnimation && trimEndMs - trimStartMs >= 100,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                    ) { Text(if (exportingAnimation) "GIF Export လုပ်နေသည်..." else "Animated GIF Export") }
+                    if (lastAnimationUri != null) {
+                        OutlinedButton(
+                            onClick = {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/gif"
+                                    putExtra(Intent.EXTRA_STREAM, lastAnimationUri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share animated GIF"))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Animated GIF Share", color = Gold) }
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { eraseMode = !eraseMode }, modifier = Modifier.weight(1f)) {
@@ -585,6 +703,49 @@ private fun exportPng(context: android.content.Context, bitmap: Bitmap): Uri? = 
     uri
 }.getOrNull()
 
+@Composable
+private fun AnimatedGifPreview(uri: Uri, durationMillis: Int) {
+    val context = LocalContext.current
+    val movie = remember(uri) {
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.use { Movie.decodeStream(it) }
+        }.getOrNull()
+    }
+    var frameTime by remember(uri) { mutableIntStateOf(0) }
+    LaunchedEffect(movie, durationMillis) {
+        if (movie != null) {
+            while (true) {
+                frameTime = (frameTime + 100) % durationMillis.coerceAtLeast(100)
+                delay(100)
+            }
+        }
+    }
+    val bitmap = remember(movie, frameTime) {
+        movie?.let {
+            val width = it.width().coerceAtLeast(1)
+            val height = it.height().coerceAtLeast(1)
+            Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).also { output ->
+                val canvas = android.graphics.Canvas(output)
+                canvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+                it.setTime(frameTime)
+                val scale = minOf(256f / width, 256f / height)
+                val left = (256f - width * scale) / 2f
+                val top = (256f - height * scale) / 2f
+                canvas.save()
+                canvas.translate(left, top)
+                canvas.scale(scale, scale)
+                it.draw(canvas, 0f, 0f)
+                canvas.restore()
+            }
+        }
+    }
+    if (bitmap != null) {
+        Image(bitmap.asImageBitmap(), "Animated GIF preview", Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Fit)
+    } else {
+        Text("GIF Preview မရနိုင်ပါ", color = Color.Gray, fontSize = 10.sp)
+    }
+}
+
 private fun exportPackZip(
     context: android.content.Context,
     packName: String,
@@ -600,7 +761,9 @@ private fun exportPackZip(
         items.forEachIndexed { index, item ->
             val bytes = context.contentResolver.openInputStream(Uri.parse(item.uri))?.use { it.readBytes() } ?: return false
             if (bytes.isEmpty() || bytes.size > 512 * 1024) return false
-            val extension = if (item.mimeType == "image/webp") "webp" else "png"
+            val extension = when (item.mimeType) { "image/webp" -> "webp"; "image/gif" -> "gif"; else -> "png" }
+            val maxBytes = if (item.mimeType == "image/gif") 10 * 1024 * 1024 else 512 * 1024
+            if (bytes.size > maxBytes) return false
             val entryName = "stickers/$index.$extension"
             zip.putNextEntry(ZipEntry(entryName))
             zip.write(bytes)
@@ -672,7 +835,8 @@ private fun importPackZip(
         if (!entryName.startsWith("stickers/") || entryName.contains("..")) return null
         val bytes = entries[entryName] ?: return null
         val mime = item.optString("mimeType")
-        if (mime !in setOf("image/png", "image/webp") || bytes.isEmpty() || bytes.size > 512 * 1024) return null
+        val maxBytes = if (mime == "image/gif") 10 * 1024 * 1024 else 512 * 1024
+        if (mime !in setOf("image/png", "image/webp", "image/gif") || bytes.isEmpty() || bytes.size > maxBytes) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth != 512 || bounds.outHeight != 512) return null
