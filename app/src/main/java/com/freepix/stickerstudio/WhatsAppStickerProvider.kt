@@ -17,7 +17,7 @@ import java.io.FileNotFoundException
 
 /**
  * WhatsApp's documented sticker ContentProvider contract.
- * Only user-created, validated static WEBP stickers are exposed.
+ * Only user-created, validated static or animated WEBP sticker packs are exposed.
  */
 class WhatsAppStickerProvider : ContentProvider() {
     companion object {
@@ -76,14 +76,20 @@ class WhatsAppStickerProvider : ContentProvider() {
                 val animatedValid = try {
                     val info = decoder.decodeInfo()
                     var duration = 0
+                    var frameIndex = 0
+                    var hasTransparentPixels = false
                     while (decoder.hasNextFrame()) {
                         val frame = decoder.decodeNextFrame()
                         duration = maxOf(duration, frame.timestamp)
+                        if (frameIndex == 0 && frame.frame != null) {
+                            hasTransparentPixels = hasTransparentPixel(frame.frame)
+                        }
+                        frameIndex++
                     }
                     info.width == 512 && info.height == 512 && info.hasAlpha && info.hasAnimation &&
-                        info.frameCount >= 2 &&
+                        info.frameCount >= 2 && hasTransparentPixels &&
                         StickerExportRules.validateWhatsAppAnimated(
-                            info.width, info.height, bytes.size.toLong(), info.hasAlpha,
+                            info.width, info.height, bytes.size.toLong(), hasTransparentPixels,
                             duration.toLong(), info.frameCount
                         ).valid
                 } catch (_: Exception) {
