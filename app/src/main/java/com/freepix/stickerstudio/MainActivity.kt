@@ -62,6 +62,7 @@ private fun StudioScreen() {
     var caption by remember { mutableStateOf("") }
     var outline by remember { mutableFloatStateOf(5f) }
     var square by remember { mutableStateOf(true) }
+    var cutout by remember { mutableStateOf(false) }
     var packName by remember { mutableStateOf("My Stickers") }
     var category by remember { mutableStateOf("General") }
     var library by remember { mutableStateOf(readPack(context)) }
@@ -76,13 +77,13 @@ private fun StudioScreen() {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
         source = it
     }
-    val preview = remember(source, caption, outline, square) {
+    val preview = remember(source, caption, outline, square, cutout) {
         source?.let { uri ->
             runCatching {
                 val raw = context.contentResolver.openInputStream(uri)?.use {
                     BitmapFactory.decodeStream(it)
                 } ?: error("Image unavailable")
-                renderSticker(raw, caption, outline.toInt(), square)
+                renderSticker(raw, caption, outline.toInt(), square, cutout)
             }.getOrNull()
         }
     }
@@ -117,6 +118,12 @@ private fun StudioScreen() {
                     OutlinedButton(onClick = { square = !square }, modifier = Modifier.weight(1f)) {
                         Text(if (square) "Square crop: ON" else "Square crop: OFF", color = Gold)
                     }
+                }
+                OutlinedButton(
+                    onClick = { cutout = !cutout },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (cutout) "နောက်ခံဖယ်ရှားမှု: ON" else "နောက်ခံဖယ်ရှားမှု: OFF (Flat background)", color = Gold)
                 }
                 OutlinedTextField(
                     value = caption,
@@ -299,15 +306,72 @@ private fun StudioScreen() {
     }
 }
 
-private fun renderSticker(source: Bitmap, caption: String, outline: Int, square: Boolean): Bitmap {
+private fun removeFlatBackground(source: Bitmap): Bitmap {
+    val width = source.width
+    val height = source.height
+    if (width < 2 || height < 2) return source
+    val pixels = IntArray(width * height)
+    source.getPixels(pixels, 0, width, 0, 0, width, height)
+    val corners = intArrayOf(pixels[0], pixels[width - 1], pixels[(height - 1) * width], pixels[height * width - 1])
+    val bgR = corners.map { android.graphics.Color.red(it) }.average().toInt()
+    val bgG = corners.map { android.graphics.Color.green(it) }.average().toInt()
+    val bgB = corners.map { android.graphics.Color.blue(it) }.average().toInt()
+    val cornerSpread = corners.maxOf { color ->
+        val dr = android.graphics.Color.red(color) - bgR
+        val dg = android.graphics.Color.green(color) - bgG
+        val db = android.graphics.Color.blue(color) - bgB
+        dr * dr + dg * dg + db * db
+    }
+    if (cornerSpread > 90 * 90) return source.copy(Bitmap.Config.ARGB_8888, true)
+    val visited = ByteArray(pixels.size)
+    val queue = IntArray(pixels.size)
+    var head = 0
+    var tail = 0
+    val thresholdSquared = 72 * 72
+    fun addIfBackground(index: Int) {
+        if (index !in pixels.indices || visited[index].toInt() != 0) return
+        visited[index] = 1
+        val color = pixels[index]
+        if (android.graphics.Color.alpha(color) == 0) return
+        val dr = android.graphics.Color.red(color) - bgR
+        val dg = android.graphics.Color.green(color) - bgG
+        val db = android.graphics.Color.blue(color) - bgB
+        if (dr * dr + dg * dg + db * db <= thresholdSquared) {
+            pixels[index] = android.graphics.Color.TRANSPARENT
+            queue[tail++] = index
+        }
+    }
+    for (x in 0 until width) {
+        addIfBackground(x)
+        addIfBackground((height - 1) * width + x)
+    }
+    for (y in 0 until height) {
+        addIfBackground(y * width)
+        addIfBackground(y * width + width - 1)
+    }
+    while (head < tail) {
+        val index = queue[head++]
+        val x = index % width
+        if (x > 0) addIfBackground(index - 1)
+        if (x < width - 1) addIfBackground(index + 1)
+        if (index >= width) addIfBackground(index - width)
+        if (index < pixels.size - width) addIfBackground(index + width)
+    }
+    return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+        setPixels(pixels, 0, width, 0, 0, width, height)
+    }
+}
+
+private fun renderSticker(source: Bitmap, caption: String, outline: Int, square: Boolean, cutout: Boolean): Bitmap {
     val output = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(output)
+    val prepared = if (cutout) removeFlatBackground(source) else source
     val scaled = if (square) {
-        val side = minOf(source.width, source.height)
-        val crop = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+        val side = minOf(prepared.width, prepared.height)
+        val crop = Bitmap.createBitmap(prepared, (prepared.width - side) / 2, (prepared.height - side) / 2, side, side)
         Bitmap.createScaledBitmap(crop, 512, 512, true)
     } else {
-        Bitmap.createScaledBitmap(source, 512, 512, true)
+        Bitmap.createScaledBitmap(prepared, 512, 512, true)
     }
     canvas.drawBitmap(scaled, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
     if (caption.isNotBlank()) {
