@@ -1,4 +1,5 @@
 package com.freepix.stickerstudio
+
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
@@ -40,119 +41,325 @@ private val Gold = Color(0xFFD6B36A)
 private val Cream = Color(0xFFE8E1D2)
 
 class MainActivity : ComponentActivity() {
- override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { MaterialTheme { StudioScreen() } } }
-}
-private data class SavedSticker(val pack: String, val uri: String)
-
-@Composable private fun StudioScreen() {
- val context = LocalContext.current
- var source by remember { mutableStateOf<Uri?>(null) }
- var caption by remember { mutableStateOf("") }
- var outline by remember { mutableFloatStateOf(5f) }
- var square by remember { mutableStateOf(true) }
- var packName by remember { mutableStateOf("My Stickers") }
- var library by remember { mutableStateOf(readPack(context)) }
- var showLibrary by remember { mutableStateOf(false) }
- var previous by remember { mutableStateOf("") }
- var redo by remember { mutableStateOf("") }
- val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { source = it }
- val preview = remember(source, caption, outline, square) {
-  source?.let { uri -> runCatching {
-   val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: error("Image unavailable")
-   renderSticker(raw, caption, outline.toInt(), square)
-  }.getOrNull() }
- }
- Column(Modifier.fillMaxSize().background(Ink).padding(16.dp)) {
-  Text("FREEPIX", color=Gold, fontSize=28.sp, fontWeight=FontWeight.Black, letterSpacing=5.sp)
-  Text("STICKER STUDIO", color=Cream, fontSize=11.sp, letterSpacing=3.sp)
-  Spacer(Modifier.height(12.dp))
-  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-   FilterChip(selected=!showLibrary, onClick={showLibrary=false}, label={Text("EDITOR")})
-   FilterChip(selected=showLibrary, onClick={showLibrary=true}, label={Text("MY PACK")})
-  }
-  if (!showLibrary) {
-   Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-    Box(Modifier.fillMaxWidth().weight(1f).background(Panel, RoundedCornerShape(18.dp)).padding(12.dp), contentAlignment=Alignment.Center) {
-     if (preview != null) Image(preview.asImageBitmap(), "Sticker preview", Modifier.fillMaxSize(), contentScale=ContentScale.Fit)
-     else Text("ပုံရွေးပြီး Sticker စတင်ဖန်တီးပါ", color=Gold)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MaterialTheme { StudioScreen() } }
     }
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-     Button(onClick={picker.launch("image/*")}, modifier=Modifier.weight(1f), colors=ButtonDefaults.buttonColors(containerColor=Gold, contentColor=Ink)) { Text("ပုံရွေးရန်") }
-     OutlinedButton(onClick={square=!square}, modifier=Modifier.weight(1f)) { Text(if(square) "Square crop: ON" else "Square crop: OFF", color=Gold) }
-    }
-    OutlinedTextField(value=caption, onValueChange={previous=caption; caption=it.take(40); redo=""}, modifier=Modifier.fillMaxWidth(), label={Text("Sticker စာသား")}, singleLine=true)
-    Row(verticalAlignment=Alignment.CenterVertically) {
-     Text("Outline", color=Cream)
-     Slider(value=outline, onValueChange={outline=it}, valueRange=0f..24f, modifier=Modifier.weight(1f))
-     Text(outline.toInt().toString(), color=Gold)
-    }
-    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-     OutlinedButton(onClick={redo=caption; caption=previous}, enabled=previous.isNotEmpty(), modifier=Modifier.weight(1f)) { Text("Undo") }
-     OutlinedButton(onClick={previous=caption; caption=redo; redo=""}, enabled=redo.isNotEmpty(), modifier=Modifier.weight(1f)) { Text("Redo") }
-     Button(onClick={
-      preview?.let { image -> exportPng(context,image)?.let { uri ->
-       library=library+SavedSticker(packName,uri.toString()); writePack(context,library)
-       Toast.makeText(context,"Pictures/FREEPIX ထဲ သိမ်းပြီးပါပြီ",Toast.LENGTH_SHORT).show()
-      } }
-     }, enabled=preview!=null, modifier=Modifier.weight(1f), colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Ink)) { Text("Save PNG") }
-    }
-    OutlinedButton(onClick={
-     val uri=preview?.let { exportPng(context,it) }
-     if(uri!=null) {
-      val send=Intent(Intent.ACTION_SEND).apply { type="image/png"; putExtra(Intent.EXTRA_STREAM,uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-      context.startActivity(Intent.createChooser(send,"Share sticker"))
-     }
-    }, enabled=preview!=null, modifier=Modifier.fillMaxWidth()) { Text("Telegram / WhatsApp သို့ Share",color=Gold) }
-   }
-  } else {
-   OutlinedTextField(value=packName,onValueChange={packName=it.take(32)},modifier=Modifier.fillMaxWidth(),label={Text("Pack အမည်")},singleLine=true)
-   Text("သိမ်းထားသော Sticker များ",color=Gold,modifier=Modifier.padding(vertical=8.dp))
-   LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-    items(library) { sticker ->
-     Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(12.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
-      Column(Modifier.weight(1f)) { Text(sticker.pack,color=Gold,fontWeight=FontWeight.Bold); Text(sticker.uri.substringAfterLast('/'),color=Cream,fontSize=10.sp) }
-      TextButton(onClick={library=library.filterNot{it==sticker};writePack(context,library)}) { Text("ဖယ်ရှား",color=Gold) }
-     }
-    }
-   }
-  }
-  Text("Local storage • Animated stickers next milestone",color=Color.Gray,fontSize=10.sp,modifier=Modifier.padding(top=8.dp))
- }
 }
 
-private fun renderSticker(source:Bitmap, caption:String, outline:Int, square:Boolean):Bitmap {
- val output=Bitmap.createBitmap(512,512,Bitmap.Config.ARGB_8888)
- val canvas=android.graphics.Canvas(output)
- val scaled=if(square) {
-  val side=minOf(source.width,source.height)
-  val crop=Bitmap.createBitmap(source,(source.width-side)/2,(source.height-side)/2,side,side)
-  Bitmap.createScaledBitmap(crop,512,512,true)
- } else Bitmap.createScaledBitmap(source,512,512,true)
- canvas.drawBitmap(scaled,0f,0f,Paint(Paint.ANTI_ALIAS_FLAG))
- if(caption.isNotBlank()) {
-  val p=Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign=Paint.Align.CENTER;textSize=42f;typeface=Typeface.create(Typeface.DEFAULT,Typeface.BOLD);style=Paint.Style.STROKE;strokeWidth=outline.toFloat().coerceAtLeast(2f);color=android.graphics.Color.BLACK }
-  canvas.drawText(caption,256f,468f,p);p.style=Paint.Style.FILL;p.color=android.graphics.Color.WHITE;canvas.drawText(caption,256f,468f,p)
- }
- return output
+private data class SavedSticker(
+    val pack: String,
+    val uri: String,
+    val category: String = "General",
+    val favorite: Boolean = false
+)
+
+@Composable
+private fun StudioScreen() {
+    val context = LocalContext.current
+    var source by remember { mutableStateOf<Uri?>(null) }
+    var caption by remember { mutableStateOf("") }
+    var outline by remember { mutableFloatStateOf(5f) }
+    var square by remember { mutableStateOf(true) }
+    var packName by remember { mutableStateOf("My Stickers") }
+    var category by remember { mutableStateOf("General") }
+    var library by remember { mutableStateOf(readPack(context)) }
+    var showLibrary by remember { mutableStateOf(false) }
+    var previous by remember { mutableStateOf("") }
+    var redo by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    var renameFrom by remember { mutableStateOf("") }
+    var renameTo by remember { mutableStateOf("") }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
+        source = it
+    }
+    val preview = remember(source, caption, outline, square) {
+        source?.let { uri ->
+            runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it)
+                } ?: error("Image unavailable")
+                renderSticker(raw, caption, outline.toInt(), square)
+            }.getOrNull()
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Ink).padding(16.dp)) {
+        Text("FREEPIX", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 5.sp)
+        Text("STICKER STUDIO", color = Cream, fontSize = 11.sp, letterSpacing = 3.sp)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !showLibrary, onClick = { showLibrary = false }, label = { Text("EDITOR") })
+            FilterChip(selected = showLibrary, onClick = { showLibrary = true }, label = { Text("MY PACK") })
+        }
+
+        if (!showLibrary) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().weight(1f).background(Panel, RoundedCornerShape(18.dp)).padding(12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (preview != null) {
+                        Image(preview.asImageBitmap(), "Sticker preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    } else {
+                        Text("ပုံရွေးပြီး Sticker စတင်ဖန်တီးပါ", color = Gold)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { picker.launch("image/*") },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                    ) { Text("ပုံရွေးရန်") }
+                    OutlinedButton(onClick = { square = !square }, modifier = Modifier.weight(1f)) {
+                        Text(if (square) "Square crop: ON" else "Square crop: OFF", color = Gold)
+                    }
+                }
+                OutlinedTextField(
+                    value = caption,
+                    onValueChange = { previous = caption; caption = it.take(40); redo = "" },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Sticker စာသား") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = packName,
+                    onValueChange = { packName = it.take(32) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Pack အမည်") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = category,
+                    onValueChange = { category = it.take(24) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Category") },
+                    singleLine = true
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Outline", color = Cream)
+                    Slider(value = outline, onValueChange = { outline = it }, valueRange = 0f..24f, modifier = Modifier.weight(1f))
+                    Text(outline.toInt().toString(), color = Gold)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = { redo = caption; caption = previous },
+                        enabled = previous.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Undo") }
+                    OutlinedButton(
+                        onClick = { previous = caption; caption = redo; redo = "" },
+                        enabled = redo.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Redo") }
+                    Button(
+                        onClick = {
+                            preview?.let { image ->
+                                exportPng(context, image)?.let { uri ->
+                                    library = library + SavedSticker(
+                                        packName.trim().ifBlank { "My Stickers" },
+                                        uri.toString(),
+                                        category.trim().ifBlank { "General" }
+                                    )
+                                    writePack(context, library)
+                                    Toast.makeText(context, "Pictures/FREEPIX ထဲ သိမ်းပြီးပါပြီ", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        enabled = preview != null,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                    ) { Text("Save PNG") }
+                }
+                OutlinedButton(
+                    onClick = {
+                        val uri = preview?.let { exportPng(context, it) }
+                        if (uri != null) {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/png"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(send, "Share sticker"))
+                        }
+                    },
+                    enabled = preview != null,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Telegram / WhatsApp သို့ Share", color = Gold) }
+            }
+        } else {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Pack / Category ရှာရန်") },
+                singleLine = true
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(selected = !favoritesOnly, onClick = { favoritesOnly = false }, label = { Text("အားလုံး") })
+                FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = true }, label = { Text("အကြိုက်ဆုံး") })
+            }
+            OutlinedTextField(
+                value = renameFrom,
+                onValueChange = { renameFrom = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("ပြောင်းမည့် Pack အမည်ဟောင်း") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = renameTo,
+                onValueChange = { renameTo = it.take(32) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Pack အမည်အသစ်") },
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    val old = renameFrom.trim()
+                    val new = renameTo.trim()
+                    if (old.isNotBlank() && new.isNotBlank()) {
+                        library = library.map { if (it.pack.equals(old, true)) it.copy(pack = new) else it }
+                        writePack(context, library)
+                        renameFrom = ""
+                        renameTo = ""
+                    }
+                },
+                enabled = renameFrom.isNotBlank() && renameTo.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+            ) { Text("Pack အမည်ပြောင်းရန်") }
+
+            val visible = library.filter { sticker ->
+                val matchesSearch = search.isBlank() ||
+                    sticker.pack.contains(search, true) || sticker.category.contains(search, true)
+                matchesSearch && (!favoritesOnly || sticker.favorite)
+            }
+            Text("သိမ်းထားသော Sticker များ: ${library.size}", color = Gold, modifier = Modifier.padding(vertical = 6.dp))
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(visible) { sticker ->
+                    Row(
+                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(sticker.pack, color = Gold, fontWeight = FontWeight.Bold)
+                            Text(sticker.category, color = Cream, fontSize = 11.sp)
+                            Text(sticker.uri.substringAfterLast('/'), color = Color.Gray, fontSize = 9.sp)
+                        }
+                        TextButton(onClick = {
+                            library = library.map {
+                                if (it.uri == sticker.uri) it.copy(favorite = !it.favorite) else it
+                            }
+                            writePack(context, library)
+                        }) { Text(if (sticker.favorite) "★" else "☆", color = Gold) }
+                        TextButton(onClick = {
+                            library = library.filterNot { it.uri == sticker.uri }
+                            writePack(context, library)
+                        }) { Text("ဖယ်ရှား", color = Gold) }
+                    }
+                }
+            }
+            val packNames = library.map { it.pack }.distinct()
+            if (packNames.isNotEmpty()) {
+                Text("Pack ဖျက်ရန်", color = Gold)
+                packNames.forEach { name ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, color = Cream, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            library = library.filterNot { it.pack == name }
+                            writePack(context, library)
+                        }) { Text("ဖျက်ရန်", color = Gold) }
+                    }
+                }
+            }
+        }
+        Text(
+            "Local storage • Offline-first",
+            color = Color.Gray,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+    }
 }
-private fun exportPng(context:android.content.Context, bitmap:Bitmap):Uri? = runCatching {
- val values=ContentValues().apply {
-  put(MediaStore.Images.Media.DISPLAY_NAME,"freepix_"+System.currentTimeMillis()+".png")
-  put(MediaStore.Images.Media.MIME_TYPE,"image/png")
-  if(Build.VERSION.SDK_INT>=29){put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/FREEPIX");put(MediaStore.Images.Media.IS_PENDING,1)}
- }
- val resolver=context.contentResolver
- val uri=resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)?:return null
- val ok=resolver.openOutputStream(uri)?.use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}?:false
- if(!ok){resolver.delete(uri,null,null);return null}
- if(Build.VERSION.SDK_INT>=29) resolver.update(uri,ContentValues().apply{put(MediaStore.Images.Media.IS_PENDING,0)},null,null)
- uri
+
+private fun renderSticker(source: Bitmap, caption: String, outline: Int, square: Boolean): Bitmap {
+    val output = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(output)
+    val scaled = if (square) {
+        val side = minOf(source.width, source.height)
+        val crop = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+        Bitmap.createScaledBitmap(crop, 512, 512, true)
+    } else {
+        Bitmap.createScaledBitmap(source, 512, 512, true)
+    }
+    canvas.drawBitmap(scaled, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
+    if (caption.isNotBlank()) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            textSize = 42f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            style = Paint.Style.STROKE
+            strokeWidth = outline.toFloat().coerceAtLeast(2f)
+            color = android.graphics.Color.BLACK
+        }
+        canvas.drawText(caption, 256f, 468f, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = android.graphics.Color.WHITE
+        canvas.drawText(caption, 256f, 468f, paint)
+    }
+    return output
+}
+
+private fun exportPng(context: android.content.Context, bitmap: Bitmap): Uri? = runCatching {
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "freepix_" + System.currentTimeMillis() + ".png")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+        if (Build.VERSION.SDK_INT >= 29) {
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FREEPIX")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+    }
+    val resolver = context.contentResolver
+    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+    val ok = resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
+    if (!ok) {
+        resolver.delete(uri, null, null)
+        return null
+    }
+    if (Build.VERSION.SDK_INT >= 29) {
+        resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+    }
+    uri
 }.getOrNull()
-private fun readPack(context:android.content.Context):List<SavedSticker> = runCatching {
- val a=JSONArray(context.getSharedPreferences("freepix",0).getString("stickers","[]"))
- (0 until a.length()).map{val o=a.getJSONObject(it);SavedSticker(o.getString("pack"),o.getString("uri"))}
+
+private fun readPack(context: android.content.Context): List<SavedSticker> = runCatching {
+    val stored = context.getSharedPreferences("freepix", 0).getString("stickers", "[]") ?: "[]"
+    val array = JSONArray(stored)
+    (0 until array.length()).map {
+        val item = array.getJSONObject(it)
+        SavedSticker(
+            item.getString("pack"),
+            item.getString("uri"),
+            item.optString("category", "General"),
+            item.optBoolean("favorite", false)
+        )
+    }
 }.getOrDefault(emptyList())
-private fun writePack(context:android.content.Context,items:List<SavedSticker>){
- val a=JSONArray();items.forEach{a.put(JSONObject().put("pack",it.pack).put("uri",it.uri))}
- context.getSharedPreferences("freepix",0).edit().putString("stickers",a.toString()).apply()
+
+private fun writePack(context: android.content.Context, items: List<SavedSticker>) {
+    val array = JSONArray()
+    items.forEach {
+        array.put(
+            JSONObject()
+                .put("pack", it.pack)
+                .put("uri", it.uri)
+                .put("category", it.category)
+                .put("favorite", it.favorite)
+        )
+    }
+    context.getSharedPreferences("freepix", 0).edit().putString("stickers", array.toString()).apply()
 }
