@@ -48,6 +48,20 @@ enum class StickerExportFormat { PNG, WEBP, GIF, TGS, WEBM }
 data class ExportValidation(val valid: Boolean, val reasons: List<String>)
 
 object StickerExportRules {
+    fun validateWhatsAppStatic(width: Int, height: Int, byteCount: Long, hasTransparency: Boolean): ExportValidation {
+        val errors = mutableListOf<String>()
+        if (width != 512 || height != 512) errors += "WhatsApp static stickers must be 512 x 512"
+        if (byteCount !in 1..(100L * 1024L)) errors += "WhatsApp static sticker must be at most 100 KB"
+        if (!hasTransparency) errors += "WhatsApp sticker background must be transparent"
+        return ExportValidation(errors.isEmpty(), errors)
+    }
+
+    fun validateWhatsAppPack(stickerCount: Int): ExportValidation {
+        val errors = mutableListOf<String>()
+        if (stickerCount !in 3..30) errors += "WhatsApp packs must contain 3 to 30 stickers"
+        return ExportValidation(errors.isEmpty(), errors)
+    }
+
     fun validateStatic(
         width: Int,
         height: Int,
