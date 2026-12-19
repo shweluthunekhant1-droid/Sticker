@@ -74,6 +74,8 @@ private fun StudioScreen() {
     var source by remember { mutableStateOf<Uri?>(null) }
     var caption by remember { mutableStateOf("") }
     var outline by remember { mutableFloatStateOf(5f) }
+    var stickerBorder by remember { mutableFloatStateOf(0f) }
+    var stickerBorderColor by remember { mutableIntStateOf(android.graphics.Color.WHITE) }
     var square by remember { mutableStateOf(true) }
     var cutout by remember { mutableStateOf(false) }
     var eraseMode by remember { mutableStateOf(false) }
@@ -115,13 +117,13 @@ private fun StudioScreen() {
             }
         }
     }
-    val preview = remember(source, caption, outline, square, cutout, eraseMarks) {
+    val preview = remember(source, caption, outline, square, cutout, eraseMarks, stickerBorder, stickerBorderColor) {
         source?.let { uri ->
             runCatching {
                 val raw = context.contentResolver.openInputStream(uri)?.use {
                     BitmapFactory.decodeStream(it)
                 } ?: error("Image unavailable")
-                renderSticker(raw, caption, outline.toInt(), square, cutout, eraseMarks)
+                renderSticker(raw, caption, outline.toInt(), square, cutout, eraseMarks, stickerBorder.toInt(), stickerBorderColor)
             }.getOrNull()
         }
     }
@@ -228,6 +230,21 @@ private fun StudioScreen() {
                     Text("Outline", color = Cream)
                     Slider(value = outline, onValueChange = { outline = it }, valueRange = 0f..24f, modifier = Modifier.weight(1f))
                     Text(outline.toInt().toString(), color = Gold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sticker Border", color = Cream, fontSize = 12.sp)
+                    Slider(value = stickerBorder, onValueChange = { stickerBorder = it }, valueRange = 0f..16f, modifier = Modifier.weight(1f))
+                    Text(stickerBorder.toInt().toString(), color = Gold)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = stickerBorderColor == android.graphics.Color.WHITE, onClick = { stickerBorderColor = android.graphics.Color.WHITE }, label = { Text("White") })
+                    FilterChip(selected = stickerBorderColor == 0xFFD6B36A.toInt(), onClick = { stickerBorderColor = 0xFFD6B36A.toInt() }, label = { Text("Gold") })
+                    FilterChip(selected = stickerBorderColor == android.graphics.Color.BLACK, onClick = { stickerBorderColor = android.graphics.Color.BLACK }, label = { Text("Black") })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("❤️", "⭐", "😂", "🔥", "✨").forEach { emoji ->
+                        AssistChip(onClick = { previous = caption; caption = (caption + emoji).take(40); redo = "" }, label = { Text(emoji) })
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
@@ -494,7 +511,7 @@ private fun removeFlatBackground(source: Bitmap): Bitmap {
     }
 }
 
-private fun renderSticker(source: Bitmap, caption: String, outline: Int, square: Boolean, cutout: Boolean, eraseMarks: List<EraserMark>): Bitmap {
+private fun renderSticker(source: Bitmap, caption: String, outline: Int, square: Boolean, cutout: Boolean, eraseMarks: List<EraserMark>, borderWidth: Int, borderColor: Int): Bitmap {
     val output = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(output)
     val prepared = if (cutout) removeFlatBackground(source) else source
@@ -504,6 +521,20 @@ private fun renderSticker(source: Bitmap, caption: String, outline: Int, square:
         Bitmap.createScaledBitmap(crop, 512, 512, true)
     } else {
         Bitmap.createScaledBitmap(prepared, 512, 512, true)
+    }
+    if (borderWidth > 0) {
+        val alpha = scaled.extractAlpha()
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            colorFilter = android.graphics.PorterDuffColorFilter(borderColor, android.graphics.PorterDuff.Mode.SRC_IN)
+        }
+        for (dx in -borderWidth..borderWidth) {
+            for (dy in -borderWidth..borderWidth) {
+                if (dx * dx + dy * dy <= borderWidth * borderWidth) {
+                    canvas.drawBitmap(alpha, dx.toFloat(), dy.toFloat(), borderPaint)
+                }
+            }
+        }
+        alpha.recycle()
     }
     canvas.drawBitmap(scaled, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
     if (eraseMarks.isNotEmpty()) {
