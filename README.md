@@ -15,7 +15,7 @@ Implemented in the current feature branch:
 
 These are still incomplete and must not be presented as working features:
 - Advanced subject-aware background removal and manual brush/lasso cutout (the current flat-color cutout is intentionally basic).
-- GIF/video import, timeline editing, preview, and platform-correct animated export.
+- GIF/video import, animated GIF preview, trim controls, and on-device transparent GIF export (binary transparency).
 - True Telegram sticker-set creation/import and WhatsApp sticker-pack provider integration.
 - Full editor undo/redo history and end-to-end device verification.
 
