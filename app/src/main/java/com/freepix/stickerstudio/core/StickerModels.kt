@@ -43,25 +43,51 @@ data class StickerPack(
     }
 }
 
-enum class StickerExportFormat { PNG, WEBP, GIF, WEBP_ANIMATED }
+enum class StickerExportFormat { PNG, WEBP, GIF, TGS, WEBM }
 
 data class ExportValidation(val valid: Boolean, val reasons: List<String>)
 
 object StickerExportRules {
-    fun validateStatic(width: Int, height: Int, byteCount: Long, format: StickerExportFormat): ExportValidation {
+    fun validateStatic(
+        width: Int,
+        height: Int,
+        byteCount: Long,
+        format: StickerExportFormat,
+        hasTransparency: Boolean = true,
+        maxByteCount: Long = 512L * 1024L
+    ): ExportValidation {
         val errors = mutableListOf<String>()
         if (width != 512 || height != 512) errors += "Static sticker canvas must be 512 x 512"
         if (byteCount <= 0) errors += "Export file is empty"
         if (format !in setOf(StickerExportFormat.PNG, StickerExportFormat.WEBP)) errors += "Unsupported static sticker format"
+        if (!hasTransparency) errors += "Sticker background must be transparent"
+        if (byteCount > maxByteCount) errors += "Static sticker exceeds the configured file-size limit"
         return ExportValidation(errors.isEmpty(), errors)
     }
 
-    fun validateAnimated(width: Int, height: Int, durationMillis: Long, byteCount: Long, format: StickerExportFormat): ExportValidation {
+    fun validateAnimated(
+        width: Int,
+        height: Int,
+        durationMillis: Long,
+        byteCount: Long,
+        format: StickerExportFormat,
+        frameRate: Int = 30
+    ): ExportValidation {
         val errors = mutableListOf<String>()
         if (width != 512 || height != 512) errors += "Animated sticker canvas must be 512 x 512"
         if (durationMillis !in 1..3000) errors += "Animation duration must be between 1 and 3000 ms"
         if (byteCount <= 0) errors += "Export file is empty"
-        if (format != StickerExportFormat.WEBP_ANIMATED) errors += "Animated sticker export must use animated WebP"
+        when (format) {
+            StickerExportFormat.TGS -> {
+                if (byteCount > 64L * 1024L) errors += "Telegram TGS sticker exceeds 64 KB"
+                if (frameRate != 60) errors += "Telegram TGS stickers must run at 60 FPS"
+            }
+            StickerExportFormat.WEBM -> {
+                if (byteCount > 256L * 1024L) errors += "Telegram WEBM sticker exceeds 256 KB"
+                if (frameRate !in 1..30) errors += "Telegram WEBM stickers support up to 30 FPS"
+            }
+            else -> errors += "Telegram animated stickers must use TGS or WEBM, not GIF or animated WebP"
+        }
         return ExportValidation(errors.isEmpty(), errors)
     }
 }
