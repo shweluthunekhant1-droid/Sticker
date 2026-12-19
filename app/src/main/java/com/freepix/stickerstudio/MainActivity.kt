@@ -827,52 +827,63 @@ private fun renderSticker(source: Bitmap, caption: String, captionSize: Float, c
     val output = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(output)
     val prepared = if (cutout) removeFlatBackground(source) else source
-    val scaled = if (square) {
-        val side = minOf(prepared.width, prepared.height)
-        val crop = Bitmap.createBitmap(prepared, (prepared.width - side) / 2, (prepared.height - side) / 2, side, side)
-        Bitmap.createScaledBitmap(crop, 512, 512, true)
-    } else {
-        Bitmap.createScaledBitmap(prepared, 512, 512, true)
-    }
-    if (borderWidth > 0) {
-        val alpha = scaled.extractAlpha()
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            colorFilter = android.graphics.PorterDuffColorFilter(borderColor, android.graphics.PorterDuff.Mode.SRC_IN)
-        }
-        for (dx in -borderWidth..borderWidth) {
-            for (dy in -borderWidth..borderWidth) {
-                if (dx * dx + dy * dy <= borderWidth * borderWidth) {
-                    canvas.drawBitmap(alpha, dx.toFloat(), dy.toFloat(), borderPaint)
+    var crop: Bitmap? = null
+    var scaled: Bitmap? = null
+    try {
+        val base = if (square) {
+            val side = minOf(prepared.width, prepared.height)
+            Bitmap.createBitmap(prepared, (prepared.width - side) / 2, (prepared.height - side) / 2, side, side).also { crop = it }
+        } else prepared
+        scaled = Bitmap.createScaledBitmap(base, 512, 512, true)
+        val stickerBitmap = scaled
+        if (borderWidth > 0) {
+            val alpha = stickerBitmap.extractAlpha()
+            try {
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    colorFilter = android.graphics.PorterDuffColorFilter(borderColor, android.graphics.PorterDuff.Mode.SRC_IN)
                 }
+                for (dx in -borderWidth..borderWidth) {
+                    for (dy in -borderWidth..borderWidth) {
+                        if (dx * dx + dy * dy <= borderWidth * borderWidth) {
+                            canvas.drawBitmap(alpha, dx.toFloat(), dy.toFloat(), borderPaint)
+                        }
+                    }
+                }
+            } finally {
+                alpha.recycle()
             }
         }
-        alpha.recycle()
-    }
-    canvas.drawBitmap(scaled, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
-    if (eraseMarks.isNotEmpty()) {
-        val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+        canvas.drawBitmap(stickerBitmap, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
+        if (eraseMarks.isNotEmpty()) {
+            val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+            }
+            eraseMarks.forEach { mark -> canvas.drawCircle(mark.x, mark.y, mark.radius, clearPaint) }
+            clearPaint.xfermode = null
         }
-        eraseMarks.forEach { mark ->
-            canvas.drawCircle(mark.x, mark.y, mark.radius, clearPaint)
+        if (caption.isNotBlank()) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                textSize = captionSize
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                style = Paint.Style.STROKE
+                strokeWidth = outline.toFloat().coerceAtLeast(2f)
+                color = android.graphics.Color.BLACK
+            }
+            canvas.drawText(caption, 256f, captionY, paint)
+            paint.style = Paint.Style.FILL
+            paint.color = captionColor
+            canvas.drawText(caption, 256f, captionY, paint)
         }
-        clearPaint.xfermode = null
+        return output
+    } catch (error: Throwable) {
+        output.recycle()
+        throw error
+    } finally {
+        scaled?.takeIf { it !== crop && it !== prepared && !it.isRecycled }?.recycle()
+        crop?.takeIf { !it.isRecycled }?.recycle()
+        if (prepared !== source && !prepared.isRecycled) prepared.recycle()
     }
-    if (caption.isNotBlank()) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            textSize = captionSize
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            style = Paint.Style.STROKE
-            strokeWidth = outline.toFloat().coerceAtLeast(2f)
-            color = android.graphics.Color.BLACK
-        }
-        canvas.drawText(caption, 256f, captionY, paint)
-        paint.style = Paint.Style.FILL
-        paint.color = captionColor
-        canvas.drawText(caption, 256f, captionY, paint)
-    }
-    return output
 }
 
 private fun exportPng(context: android.content.Context, bitmap: Bitmap): Uri? = runCatching {
