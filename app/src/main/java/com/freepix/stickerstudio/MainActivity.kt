@@ -19,6 +19,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,6 +31,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +54,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class EraserMark(val x: Float, val y: Float, val radius: Float)
+
 private data class SavedSticker(
     val pack: String,
     val uri: String,
@@ -66,6 +72,9 @@ private fun StudioScreen() {
     var outline by remember { mutableFloatStateOf(5f) }
     var square by remember { mutableStateOf(true) }
     var cutout by remember { mutableStateOf(false) }
+    var eraseMode by remember { mutableStateOf(false) }
+    var brushRadius by remember { mutableFloatStateOf(22f) }
+    var eraseMarks by remember { mutableStateOf(emptyList<EraserMark>()) }
     var packName by remember { mutableStateOf("My Stickers") }
     var category by remember { mutableStateOf("General") }
     var library by remember { mutableStateOf(readPack(context)) }
@@ -79,14 +88,15 @@ private fun StudioScreen() {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
         source = it
+        eraseMarks = emptyList()
     }
-    val preview = remember(source, caption, outline, square, cutout) {
+    val preview = remember(source, caption, outline, square, cutout, eraseMarks) {
         source?.let { uri ->
             runCatching {
                 val raw = context.contentResolver.openInputStream(uri)?.use {
                     BitmapFactory.decodeStream(it)
                 } ?: error("Image unavailable")
-                renderSticker(raw, caption, outline.toInt(), square, cutout)
+                renderSticker(raw, caption, outline.toInt(), square, cutout, eraseMarks)
             }.getOrNull()
         }
     }
@@ -108,6 +118,31 @@ private fun StudioScreen() {
                 ) {
                     if (preview != null) {
                         Image(preview.asImageBitmap(), "Sticker preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        Canvas(
+                            Modifier.fillMaxSize().pointerInput(eraseMode, brushRadius, source) {
+                                if (eraseMode) {
+                                    detectDragGestures(
+                                        onDragStart = { position ->
+                                            val side = minOf(size.width, size.height).toFloat()
+                                            val left = (size.width - side) / 2f
+                                            val top = (size.height - side) / 2f
+                                            val x = ((position.x - left) / side * 512f).coerceIn(0f, 512f)
+                                            val y = ((position.y - top) / side * 512f).coerceIn(0f, 512f)
+                                            eraseMarks = eraseMarks + EraserMark(x, y, brushRadius)
+                                        },
+                                        onDrag = { change, _ ->
+                                            change.consume()
+                                            val side = minOf(size.width, size.height).toFloat()
+                                            val left = (size.width - side) / 2f
+                                            val top = (size.height - side) / 2f
+                                            val x = ((change.position.x - left) / side * 512f).coerceIn(0f, 512f)
+                                            val y = ((change.position.y - top) / side * 512f).coerceIn(0f, 512f)
+                                            eraseMarks = eraseMarks + EraserMark(x, y, brushRadius)
+                                        }
+                                    )
+                                }
+                            }
+                        ) { }
                     } else {
                         Text("ပုံရွေးပြီး Sticker စတင်ဖန်တီးပါ", color = Gold)
                     }
@@ -127,6 +162,21 @@ private fun StudioScreen() {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (cutout) "နောက်ခံဖယ်ရှားမှု: ON" else "နောက်ခံဖယ်ရှားမှု: OFF (Flat background)", color = Gold)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { eraseMode = !eraseMode }, modifier = Modifier.weight(1f)) {
+                        Text(if (eraseMode) "Manual Eraser: ON" else "Manual Eraser: OFF", color = Gold)
+                    }
+                    OutlinedButton(
+                        onClick = { eraseMarks = emptyList() },
+                        enabled = eraseMarks.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Eraser Clear", color = Gold) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Brush", color = Cream)
+                    Slider(value = brushRadius, onValueChange = { brushRadius = it }, valueRange = 6f..60f, modifier = Modifier.weight(1f))
+                    Text(brushRadius.toInt().toString(), color = Gold)
                 }
                 OutlinedTextField(
                     value = caption,
@@ -411,7 +461,7 @@ private fun removeFlatBackground(source: Bitmap): Bitmap {
     }
 }
 
-private fun renderSticker(source: Bitmap, caption: String, outline: Int, square: Boolean, cutout: Boolean): Bitmap {
+private fun renderSticker(source: Bitmap, caption: String, outline: Int, square: Boolean, cutout: Boolean, eraseMarks: List<EraserMark>): Bitmap {
     val output = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(output)
     val prepared = if (cutout) removeFlatBackground(source) else source
@@ -423,6 +473,15 @@ private fun renderSticker(source: Bitmap, caption: String, outline: Int, square:
         Bitmap.createScaledBitmap(prepared, 512, 512, true)
     }
     canvas.drawBitmap(scaled, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
+    if (eraseMarks.isNotEmpty()) {
+        val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+        }
+        eraseMarks.forEach { mark ->
+            canvas.drawCircle(mark.x, mark.y, mark.radius, clearPaint)
+        }
+        clearPaint.xfermode = null
+    }
     if (caption.isNotBlank()) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
