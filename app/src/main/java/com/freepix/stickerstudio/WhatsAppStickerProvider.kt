@@ -12,6 +12,7 @@ import java.io.FileOutputStream
 import java.io.ByteArrayOutputStream
 import org.json.JSONArray
 import com.freepix.stickerstudio.core.StickerExportRules
+import com.aureusapps.android.webpandroid.decoder.WebPDecoder
 import java.io.FileNotFoundException
 
 /**
@@ -45,7 +46,7 @@ class WhatsAppStickerProvider : ContentProvider() {
     }
 
     private data class Item(val fileName: String, val uri: Uri, val bytes: Int)
-    private data class Pack(val id: String, val name: String, val items: List<Item>)
+    private data class Pack(val id: String, val name: String, val items: List<Item>, val animated: Boolean)
 
     override fun onCreate(): Boolean = true
 
@@ -53,11 +54,12 @@ class WhatsAppStickerProvider : ContentProvider() {
         val ctx = context ?: return emptyList()
         val raw = ctx.getSharedPreferences("freepix", 0).getString("stickers", "[]") ?: "[]"
         val json = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
-        val grouped = linkedMapOf<String, MutableList<Item>>()
+        val grouped = linkedMapOf<Pair<String, Boolean>, MutableList<Item>>()
         for (i in 0 until json.length()) {
             val obj = json.optJSONObject(i) ?: continue
             if (obj.optString("mimeType", "image/png") != "image/webp") continue
             val packName = obj.optString("pack").trim()
+            val animated = obj.optBoolean("animated", false)
             val uri = runCatching { Uri.parse(obj.optString("uri")) }.getOrNull() ?: continue
             if (packName.isBlank() || uri.scheme.isNullOrBlank()) continue
             val bytes = runCatching {
@@ -67,20 +69,47 @@ class WhatsAppStickerProvider : ContentProvider() {
                     data
                 }
             }.getOrNull() ?: continue
-            if (bytes.isEmpty() || bytes.size > 100 * 1024) continue
-            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            if (bounds.outWidth != 512 || bounds.outHeight != 512) continue
-            val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
-            val transparent = hasTransparentPixel(bitmap)
-            bitmap.recycle()
-            if (!StickerExportRules.validateWhatsAppStatic(512, 512, bytes.size.toLong(), transparent).valid) continue
-            val itemIndex = grouped.getOrPut(packName) { mutableListOf() }.size
-            grouped[packName]?.add(Item("sticker_$itemIndex.webp", uri, bytes.size))
+            if (bytes.isEmpty()) continue
+            if (animated) {
+                if (bytes.size > 500 * 1024) continue
+                val decoder = runCatching { WebPDecoder(ctx).apply { setDataSource(uri) } }.getOrNull() ?: continue
+                val animatedValid = try {
+                    val info = decoder.decodeInfo()
+                    var duration = 0
+                    while (decoder.hasNextFrame()) {
+                        val frame = decoder.decodeNextFrame()
+                        duration = maxOf(duration, frame.timestamp)
+                    }
+                    info.width == 512 && info.height == 512 && info.hasAlpha && info.hasAnimation &&
+                        info.frameCount >= 2 &&
+                        StickerExportRules.validateWhatsAppAnimated(
+                            info.width, info.height, bytes.size.toLong(), info.hasAlpha,
+                            duration.toLong(), info.frameCount
+                        ).valid
+                } catch (_: Exception) {
+                    false
+                } finally {
+                    decoder.release()
+                }
+                if (!animatedValid) continue
+            } else {
+                if (bytes.size > 100 * 1024) continue
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth != 512 || bounds.outHeight != 512) continue
+                val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
+                val transparent = hasTransparentPixel(bitmap)
+                bitmap.recycle()
+                if (!StickerExportRules.validateWhatsAppStatic(512, 512, bytes.size.toLong(), transparent).valid) continue
+            }
+            val key = packName to animated
+            val itemIndex = grouped.getOrPut(key) { mutableListOf() }.size
+            grouped[key]?.add(Item("sticker_$itemIndex.webp", uri, bytes.size))
         }
-        return grouped.mapNotNull { (name, items) ->
+        return grouped.mapNotNull { (key, items) ->
+            val (name, animated) = key
             if (!StickerExportRules.validateWhatsAppPack(items.size).valid) null
-            else Pack(packId(name), name, items.toList())
+            else Pack(packId(name, animated), name, items.toList(), animated)
         }
     }
 
@@ -93,9 +122,9 @@ class WhatsAppStickerProvider : ContentProvider() {
         return false
     }
 
-    private fun packId(name: String): String {
+    private fun packId(name: String, animated: Boolean): String {
         val slug = name.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(28).ifBlank { "pack" }
-        return "fp_${slug}_${name.hashCode().toUInt().toString(36)}"
+        return "fp_${slug}_${name.hashCode().toUInt().toString(36)}_${if (animated) "anim" else "static"}"
     }
 
     override fun query(
@@ -117,7 +146,7 @@ class WhatsAppStickerProvider : ContentProvider() {
                 packs.forEach { pack ->
                     cursor.addRow(arrayOf(
                         pack.id, pack.name, "FREEPIX", "tray.png",
-                        "", "", "", "", "", "", "1", 0, 0
+                        "", "", "", "", "", "", "1", 0, if (pack.animated) 1 else 0
                     ))
                 }
                 cursor.setNotificationUri(context?.contentResolver, uri)
