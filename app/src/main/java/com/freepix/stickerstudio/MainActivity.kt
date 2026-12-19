@@ -263,7 +263,8 @@ private fun StudioScreen() {
                     Modifier.fillMaxWidth().height(220.dp).background(Panel, RoundedCornerShape(18.dp)).padding(12.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    preview?.let { previewBitmap ->
+                    if (preview != null) {
+                        val previewBitmap = preview!!
                         Image(previewBitmap.asImageBitmap(), "Sticker preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                         Canvas(
                             Modifier.fillMaxSize().pointerInput(eraseMode, brushRadius, source) {
@@ -1035,8 +1036,8 @@ private fun AnimatedGifPreview(uri: Uri, durationMillis: Int) {
     DisposableEffect(bitmap) {
         onDispose { if (bitmap != null && !bitmap.isRecycled) bitmap.recycle() }
     }
-    bitmap?.let { previewBitmap ->
-        Image(previewBitmap.asImageBitmap(), "Animated GIF preview", Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Fit)
+    if (bitmap != null) {
+        Image(bitmap.asImageBitmap(), "Animated GIF preview", Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Fit)
     } else {
         Text("GIF Preview မရနိုင်ပါ", color = Color.Gray, fontSize = 10.sp)
     }
