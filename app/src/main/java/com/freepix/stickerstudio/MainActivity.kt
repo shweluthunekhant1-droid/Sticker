@@ -215,15 +215,20 @@ private fun StudioScreen() {
         cutout, eraseMarks, stickerBorder, stickerBorderColor
     ) {
         val uri = source
-        value = if (uri == null) null else withContext(Dispatchers.IO) {
-            runCatching {
-                val raw = decodeSampledBitmap(context, uri) ?: error("Image unavailable")
-                try {
-                    renderSticker(raw, caption, captionSize, captionColor, captionY, outline.toInt(), square, cutout, eraseMarks, stickerBorder.toInt(), stickerBorderColor)
-                } finally {
-                    raw.recycle()
-                }
-            }.getOrNull()
+        if (uri == null) {
+            value = null
+        } else {
+            delay(75)
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = decodeSampledBitmap(context, uri) ?: error("Image unavailable")
+                    try {
+                        renderSticker(raw, caption, captionSize, captionColor, captionY, outline.toInt(), square, cutout, eraseMarks, stickerBorder.toInt(), stickerBorderColor)
+                    } finally {
+                        raw.recycle()
+                    }
+                }.getOrNull()
+            }
         }
     }
     DisposableEffect(preview) {
@@ -789,9 +794,7 @@ private fun StickerThumbnail(uri: String) {
     val context = LocalContext.current
     val bitmap by produceState<Bitmap?>(null, uri) {
         value = withContext(Dispatchers.IO) {
-            runCatching {
-                context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
-            }.getOrNull()
+            runCatching { decodeSampledBitmap(context, Uri.parse(uri), maxDimension = 128) }.getOrNull()
         }
     }
     DisposableEffect(bitmap) {
