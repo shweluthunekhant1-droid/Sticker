@@ -40,7 +40,7 @@ fun MotionStudioScreen(sticker: Bitmap?) {
         Text("အောက်က Canvas ပေါ်မှာ Sticker သွားမယ့်လမ်းကြောင်းကို လက်နဲ့ဆွဲပါ။", color = Color(0xFFE8E1D2), fontSize = 12.sp)
         Canvas(
             Modifier.fillMaxWidth().weight(1f).background(Color(0xFF171717), RoundedCornerShape(18.dp))
-                .pointerInput(points) {
+                .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = { start ->
                             points = listOf(MotionPoint(
