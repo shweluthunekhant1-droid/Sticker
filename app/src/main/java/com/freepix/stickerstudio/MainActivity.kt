@@ -682,15 +682,23 @@ private fun StudioScreen() {
 
             val visible = library.filter { sticker ->
                 val matchesSearch = search.isBlank() ||
-                    sticker.pack.contains(search, true) || sticker.category.contains(search, true)
+                    sticker.pack.contains(search, true) || sticker.category.contains(search, true) ||
+                    sticker.uri.substringAfterLast('/').contains(search, true)
                 matchesSearch && (selectedCategory == "All" || sticker.category == selectedCategory) && (!favoritesOnly || sticker.favorite)
             }
             Text("သိမ်းထားသော Sticker များ: ${library.size}", color = Gold, modifier = Modifier.padding(vertical = 6.dp))
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(visible) { sticker ->
+            if (visible.isEmpty()) {
+                Text(
+                    if (library.isEmpty()) "Sticker မရှိသေးပါ။ Editor မှာ ပုံဖန်တီးပြီး Save လုပ်ပါ။" else "ရှာဖွေမှုနဲ့ကိုက်ညီတဲ့ Sticker မတွေ့ပါ။",
+                    color = Color.Gray,
+                    modifier = Modifier.fillMaxWidth().padding(24.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(visible) { sticker ->
                     Row(
                         Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -713,6 +721,7 @@ private fun StudioScreen() {
                             writePack(context, library)
                             runCatching { context.contentResolver.delete(Uri.parse(sticker.uri), null, null) }
                         }) { Text("ဖယ်ရှား", color = Gold) }
+                    }
                     }
                 }
             }
@@ -1001,6 +1010,9 @@ private fun AnimatedGifPreview(uri: Uri, durationMillis: Int) {
             }
         }
     }
+    DisposableEffect(bitmap) {
+        onDispose { if (bitmap != null && !bitmap.isRecycled) bitmap.recycle() }
+    }
     if (bitmap != null) {
         Image(bitmap.asImageBitmap(), "Animated GIF preview", Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Fit)
     } else {
@@ -1018,6 +1030,7 @@ private fun exportPackZip(
     if (items.isEmpty() || items.size > 120) return false
     val manifest = JSONObject().put("formatVersion", 1).put("packName", packName)
     val manifestItems = JSONArray()
+    var totalBytes = 0L
     val output = context.contentResolver.openOutputStream(destination) ?: return false
     ZipOutputStream(output).use { zip ->
         items.forEachIndexed { index, item ->
@@ -1025,7 +1038,8 @@ private fun exportPackZip(
             val extension = when (item.mimeType) { "image/webp" -> "webp"; "image/gif" -> "gif"; else -> "png" }
             val maxBytes = if (item.mimeType == "image/gif") 10 * 1024 * 1024 else 512 * 1024
             if (bytes.isEmpty() || bytes.size > maxBytes) return false
-            if (bytes.size > maxBytes) return false
+            totalBytes += bytes.size
+            if (totalBytes > 20L * 1024L * 1024L) return false
             val entryName = "stickers/$index.$extension"
             zip.putNextEntry(ZipEntry(entryName))
             zip.write(bytes)
