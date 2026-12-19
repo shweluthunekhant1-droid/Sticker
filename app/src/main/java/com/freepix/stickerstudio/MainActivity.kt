@@ -20,6 +20,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
@@ -295,6 +296,7 @@ private fun StudioScreen() {
                 ) {
                     Text(if (cutout) "နောက်ခံဖယ်ရှားမှု: ON" else "နောက်ခံဖယ်ရှားမှု: OFF (Flat background)", color = Gold)
                 }
+                EditorSection(title = "ANIMATION STUDIO • GIF / VIDEO / WEBP") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { animationPicker.launch("image/gif") },
@@ -422,6 +424,7 @@ private fun StudioScreen() {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Animated File Share", color = Gold) }
                     }
+                }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { eraseMode = !eraseMode }, modifier = Modifier.weight(1f)) {
@@ -780,6 +783,27 @@ private fun StickerThumbnail(uri: String) {
             Modifier.size(56.dp).background(Color(0xFF252525), RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center
         ) { Text("FP", color = Gold, fontSize = 12.sp) }
+    }
+}
+
+@Composable
+private fun EditorSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "ပိတ်ရန်" else "ဖွင့်ရန်", color = Gold)
+            }
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
     }
 }
 
