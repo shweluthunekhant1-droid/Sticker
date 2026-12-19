@@ -11,12 +11,12 @@ Android-first, local-first sticker creator with a premium black-and-gold interfa
 - Animated WEBP export intended for WhatsApp animated stickers, with a 512 × 512 canvas, a 10-second duration ceiling, and a 500 KB output ceiling.
 - Local pack metadata persistence, pack search, category filtering, favorites, rename, delete, and ZIP pack import/export with basic path and size validation.
 - WhatsApp Android ContentProvider workflow for separate static and animated WEBP packs. Each pack must contain 3–30 eligible stickers; static files are limited to 100 KB and animated files to 500 KB. Pack registration still requires runtime verification with WhatsApp installed.
-- Unit tests for pack catalog rules, export validation, and the GIF encoder's output structure.
+- Unit tests for pack catalog rules, export validation, GIF structure, and JVM decoding of larger GIF frames after LZW dictionary growth.
 
 ## Known limitations — not release-ready
 
 - Background removal is a basic flat-color method, not AI/subject-aware segmentation. Manual eraser is basic.
-- Undo/redo currently does not provide a complete history of every editor operation.
+- Editor undo/redo now records up to 50 snapshots across source image, caption, crop, cutout, eraser marks, brush size, outline, and border settings. Animation trim controls and pack/library operations are separate from editor history.
 - Telegram pack creation is not integrated. Static WEBP/PNG files can be shared manually with Telegram's sticker-management workflow. Telegram animated WEBM/TGS export is not implemented; GIF and animated WEBP are not Telegram animated-sticker formats.
 - WhatsApp ContentProvider registration and animated WEBP decoding/encoding have not yet been verified on a physical Android device.
 - No physical-device installation, performance, accessibility, or end-to-end sharing test has been completed.
