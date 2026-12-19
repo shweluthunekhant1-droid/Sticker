@@ -68,6 +68,18 @@ class MainActivity : ComponentActivity() {
 
 private data class EraserMark(val x: Float, val y: Float, val radius: Float)
 
+private data class EditorSnapshot(
+    val sourceUri: String?,
+    val caption: String,
+    val outline: Float,
+    val stickerBorder: Float,
+    val stickerBorderColor: Int,
+    val square: Boolean,
+    val cutout: Boolean,
+    val brushRadius: Float,
+    val eraseMarks: List<EraserMark>
+)
+
 private data class SavedSticker(
     val pack: String,
     val uri: String,
@@ -90,12 +102,47 @@ private fun StudioScreen() {
     var eraseMode by remember { mutableStateOf(false) }
     var brushRadius by remember { mutableFloatStateOf(22f) }
     var eraseMarks by remember { mutableStateOf(emptyList<EraserMark>()) }
+    val undoHistory = remember { mutableStateListOf<EditorSnapshot>() }
+    val redoHistory = remember { mutableStateListOf<EditorSnapshot>() }
+    var outlineTracking by remember { mutableStateOf(false) }
+    var borderTracking by remember { mutableStateOf(false) }
+    var brushTracking by remember { mutableStateOf(false) }
+    fun currentEditorSnapshot() = EditorSnapshot(
+        source?.toString(), caption, outline, stickerBorder, stickerBorderColor,
+        square, cutout, brushRadius, eraseMarks.toList()
+    )
+    fun pushEditorUndo() {
+        undoHistory.add(currentEditorSnapshot())
+        if (undoHistory.size > 50) undoHistory.removeAt(0)
+        redoHistory.clear()
+    }
+    fun restoreEditorSnapshot(snapshot: EditorSnapshot) {
+        source = snapshot.sourceUri?.let(Uri::parse)
+        caption = snapshot.caption
+        outline = snapshot.outline
+        stickerBorder = snapshot.stickerBorder
+        stickerBorderColor = snapshot.stickerBorderColor
+        square = snapshot.square
+        cutout = snapshot.cutout
+        brushRadius = snapshot.brushRadius
+        eraseMarks = snapshot.eraseMarks
+    }
+    fun undoEditor() {
+        if (undoHistory.isNotEmpty()) {
+            redoHistory.add(currentEditorSnapshot())
+            restoreEditorSnapshot(undoHistory.removeAt(undoHistory.lastIndex))
+        }
+    }
+    fun redoEditor() {
+        if (redoHistory.isNotEmpty()) {
+            undoHistory.add(currentEditorSnapshot())
+            restoreEditorSnapshot(redoHistory.removeAt(redoHistory.lastIndex))
+        }
+    }
     var packName by remember { mutableStateOf("My Stickers") }
     var category by remember { mutableStateOf("General") }
     var library by remember { mutableStateOf(readPack(context)) }
     var showLibrary by remember { mutableStateOf(false) }
-    var previous by remember { mutableStateOf("") }
-    var redo by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf("All") }
@@ -113,8 +160,11 @@ private fun StudioScreen() {
     val scope = rememberCoroutineScope()
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
-        source = it
-        eraseMarks = emptyList()
+        if (it != null) {
+            pushEditorUndo()
+            source = it
+            eraseMarks = emptyList()
+        }
     }
     val animationPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { picked ->
         animationUri = picked
@@ -185,6 +235,7 @@ private fun StudioScreen() {
                                             val top = (size.height - side) / 2f
                                             val x = ((position.x - left) / side * 512f).coerceIn(0f, 512f)
                                             val y = ((position.y - top) / side * 512f).coerceIn(0f, 512f)
+                                            pushEditorUndo()
                                             eraseMarks = eraseMarks + EraserMark(x, y, brushRadius)
                                         },
                                         onDrag = { change, _ ->
@@ -210,12 +261,12 @@ private fun StudioScreen() {
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
                     ) { Text("ပုံရွေးရန်") }
-                    OutlinedButton(onClick = { square = !square }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { pushEditorUndo(); square = !square }, modifier = Modifier.weight(1f)) {
                         Text(if (square) "Square crop: ON" else "Square crop: OFF", color = Gold)
                     }
                 }
                 OutlinedButton(
-                    onClick = { cutout = !cutout },
+                    onClick = { pushEditorUndo(); cutout = !cutout },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (cutout) "နောက်ခံဖယ်ရှားမှု: ON" else "နောက်ခံဖယ်ရှားမှု: OFF (Flat background)", color = Gold)
@@ -353,19 +404,25 @@ private fun StudioScreen() {
                         Text(if (eraseMode) "Manual Eraser: ON" else "Manual Eraser: OFF", color = Gold)
                     }
                     OutlinedButton(
-                        onClick = { eraseMarks = emptyList() },
+                        onClick = { pushEditorUndo(); eraseMarks = emptyList() },
                         enabled = eraseMarks.isNotEmpty(),
                         modifier = Modifier.weight(1f)
                     ) { Text("Eraser Clear", color = Gold) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Brush", color = Cream)
-                    Slider(value = brushRadius, onValueChange = { brushRadius = it }, valueRange = 6f..60f, modifier = Modifier.weight(1f))
+                    Slider(
+                        value = brushRadius,
+                        onValueChange = { if (!brushTracking) { pushEditorUndo(); brushTracking = true }; brushRadius = it },
+                        onValueChangeFinished = { brushTracking = false },
+                        valueRange = 6f..60f,
+                        modifier = Modifier.weight(1f)
+                    )
                     Text(brushRadius.toInt().toString(), color = Gold)
                 }
                 OutlinedTextField(
                     value = caption,
-                    onValueChange = { previous = caption; caption = it.take(40); redo = "" },
+                    onValueChange = { if (it != caption) pushEditorUndo(); caption = it.take(40) },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Sticker စာသား") },
                     singleLine = true
@@ -386,33 +443,45 @@ private fun StudioScreen() {
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Outline", color = Cream)
-                    Slider(value = outline, onValueChange = { outline = it }, valueRange = 0f..24f, modifier = Modifier.weight(1f))
+                    Slider(
+                        value = outline,
+                        onValueChange = { if (!outlineTracking) { pushEditorUndo(); outlineTracking = true }; outline = it },
+                        onValueChangeFinished = { outlineTracking = false },
+                        valueRange = 0f..24f,
+                        modifier = Modifier.weight(1f)
+                    )
                     Text(outline.toInt().toString(), color = Gold)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Sticker Border", color = Cream, fontSize = 12.sp)
-                    Slider(value = stickerBorder, onValueChange = { stickerBorder = it }, valueRange = 0f..16f, modifier = Modifier.weight(1f))
+                    Slider(
+                        value = stickerBorder,
+                        onValueChange = { if (!borderTracking) { pushEditorUndo(); borderTracking = true }; stickerBorder = it },
+                        onValueChangeFinished = { borderTracking = false },
+                        valueRange = 0f..16f,
+                        modifier = Modifier.weight(1f)
+                    )
                     Text(stickerBorder.toInt().toString(), color = Gold)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = stickerBorderColor == android.graphics.Color.WHITE, onClick = { stickerBorderColor = android.graphics.Color.WHITE }, label = { Text("White") })
-                    FilterChip(selected = stickerBorderColor == 0xFFD6B36A.toInt(), onClick = { stickerBorderColor = 0xFFD6B36A.toInt() }, label = { Text("Gold") })
-                    FilterChip(selected = stickerBorderColor == android.graphics.Color.BLACK, onClick = { stickerBorderColor = android.graphics.Color.BLACK }, label = { Text("Black") })
+                    FilterChip(selected = stickerBorderColor == android.graphics.Color.WHITE, onClick = { pushEditorUndo(); stickerBorderColor = android.graphics.Color.WHITE }, label = { Text("White") })
+                    FilterChip(selected = stickerBorderColor == 0xFFD6B36A.toInt(), onClick = { pushEditorUndo(); stickerBorderColor = 0xFFD6B36A.toInt() }, label = { Text("Gold") })
+                    FilterChip(selected = stickerBorderColor == android.graphics.Color.BLACK, onClick = { pushEditorUndo(); stickerBorderColor = android.graphics.Color.BLACK }, label = { Text("Black") })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("❤️", "⭐", "😂", "🔥", "✨").forEach { emoji ->
-                        AssistChip(onClick = { previous = caption; caption = (caption + emoji).take(40); redo = "" }, label = { Text(emoji) })
+                        AssistChip(onClick = { pushEditorUndo(); caption = (caption + emoji).take(40) }, label = { Text(emoji) })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
-                        onClick = { redo = caption; caption = previous },
-                        enabled = previous.isNotEmpty(),
+                        onClick = { undoEditor() },
+                        enabled = undoHistory.isNotEmpty(),
                         modifier = Modifier.weight(1f)
                     ) { Text("Undo") }
                     OutlinedButton(
-                        onClick = { previous = caption; caption = redo; redo = "" },
-                        enabled = redo.isNotEmpty(),
+                        onClick = { redoEditor() },
+                        enabled = redoHistory.isNotEmpty(),
                         modifier = Modifier.weight(1f)
                     ) { Text("Redo") }
                     Button(
