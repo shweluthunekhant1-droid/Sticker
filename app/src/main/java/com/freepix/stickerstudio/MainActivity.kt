@@ -760,9 +760,9 @@ private fun exportPackZip(
     ZipOutputStream(output).use { zip ->
         items.forEachIndexed { index, item ->
             val bytes = context.contentResolver.openInputStream(Uri.parse(item.uri))?.use { it.readBytes() } ?: return false
-            if (bytes.isEmpty() || bytes.size > 512 * 1024) return false
             val extension = when (item.mimeType) { "image/webp" -> "webp"; "image/gif" -> "gif"; else -> "png" }
             val maxBytes = if (item.mimeType == "image/gif") 10 * 1024 * 1024 else 512 * 1024
+            if (bytes.isEmpty() || bytes.size > maxBytes) return false
             if (bytes.size > maxBytes) return false
             val entryName = "stickers/$index.$extension"
             zip.putNextEntry(ZipEntry(entryName))
