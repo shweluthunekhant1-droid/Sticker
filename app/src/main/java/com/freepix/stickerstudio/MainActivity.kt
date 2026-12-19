@@ -241,7 +241,16 @@ private fun StudioScreen() {
         }
 
         if (showMotionStudio) {
-            MotionStudioScreen(preview)
+            MotionStudioScreen(preview) { savedUri, mimeType ->
+                library = library + SavedSticker(
+                    packName.trim().ifBlank { "My Stickers" },
+                    savedUri.toString(),
+                    category.trim().ifBlank { "General" },
+                    mimeType = mimeType,
+                    animated = true
+                )
+                writePack(context, library)
+            }
         } else if (!showLibrary) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
