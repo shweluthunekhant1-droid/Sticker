@@ -201,7 +201,8 @@ class WhatsAppStickerProvider : ContentProvider() {
         val pack = readPacks().firstOrNull { it.id == segments[1] } ?: throw FileNotFoundException("Pack not found")
         val ctx = context ?: throw FileNotFoundException("Provider context unavailable")
         if (segments[2] == "tray.png") {
-            val tray = File(ctx.cacheDir, "freepix_tray_${pack.id}.png")
+            val firstStickerKey = pack.items.firstOrNull()?.uri?.toString()?.hashCode() ?: 0
+            val tray = File(ctx.cacheDir, "freepix_tray_${pack.id}_${firstStickerKey}.png")
             if (!tray.exists()) {
                 val first = pack.items.firstOrNull() ?: throw FileNotFoundException("Pack has no stickers")
                 val bitmap = ctx.contentResolver.openInputStream(first.uri)?.use {
