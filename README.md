@@ -6,14 +6,14 @@ An Android-first sticker creator with a premium black-and-gold visual identity.
 
 Implemented in the current feature branch:
 - Android app shell with image picker and live 512 × 512 preview.
-- Square crop, caption text, outline control, and caption undo/redo.
+- Square crop, caption text, outline control, caption undo/redo, and an offline edge-connected flat-background cutout option.
 - PNG export to Pictures/FREEPIX, size-limited static WEBP export, and generic Android share sheet.
 - Local sticker metadata persistence.
 - Pack name and category metadata, search, favorites, rename, and delete controls.
 - Unit-tested pack catalog search, category filtering, favorites, rename, and delete rules.
 
 These are still incomplete and must not be presented as working features:
-- Real background removal / manual transparent cutout.
+- Advanced subject-aware background removal and manual brush/lasso cutout (the current flat-color cutout is intentionally basic).
 - GIF/video import, timeline editing, preview, and platform-correct animated export.
 - True Telegram sticker-set creation/import and WhatsApp sticker-pack provider integration.
 - Full editor undo/redo history and end-to-end device verification.
