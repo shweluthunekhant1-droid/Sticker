@@ -232,6 +232,23 @@ private fun StudioScreen() {
                     enabled = preview != null,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("PNG ကို App များသို့ Share", color = Gold) }
+                OutlinedButton(
+                    onClick = {
+                        val uri = preview?.let { exportWebp(context, it) }
+                        if (uri != null) {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/webp"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(send, "Share static WEBP sticker"))
+                        } else {
+                            Toast.makeText(context, "WEBP Sticker ကို Export မလုပ်နိုင်ပါ", Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    enabled = preview != null,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Static WEBP ကို Telegram / အခြား App သို့ Share", color = Gold) }
             }
         } else {
             OutlinedTextField(
