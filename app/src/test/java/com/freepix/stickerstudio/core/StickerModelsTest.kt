@@ -50,6 +50,16 @@ class StickerModelsTest {
         assertFalse(StickerExportRules.validateWhatsAppStatic(512, 512, 90_000, false).valid)
     }
 
+
+    @Test fun validWhatsAppAnimatedStickerPasses() {
+        assertTrue(StickerExportRules.validateWhatsAppAnimated(512, 512, 450_000, true, 9_500, 20).valid)
+    }
+
+    @Test fun oversizedOrTooLongWhatsAppAnimationFails() {
+        assertFalse(StickerExportRules.validateWhatsAppAnimated(512, 512, 510_000, true, 9_500, 20).valid)
+        assertFalse(StickerExportRules.validateWhatsAppAnimated(512, 512, 450_000, true, 10_500, 20).valid)
+    }
+
     @Test fun WhatsAppPackRequiresThreeToThirtyStickers() {
         assertFalse(StickerExportRules.validateWhatsAppPack(2).valid)
         assertTrue(StickerExportRules.validateWhatsAppPack(3).valid)
