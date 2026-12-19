@@ -130,7 +130,7 @@ class WhatsAppStickerProvider : ContentProvider() {
                 ))
                 packs.filter { it.id == segments[1] }.forEach { pack ->
                     cursor.addRow(arrayOf(
-                        pack.id, pack.name, "FREEPIX", pack.items.first().fileName,
+                        pack.id, pack.name, "FREEPIX", "tray.png",
                         "", "", "", "", "", "", "1", 0, 0
                     ))
                 }
