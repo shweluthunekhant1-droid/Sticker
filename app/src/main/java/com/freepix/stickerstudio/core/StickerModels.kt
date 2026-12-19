@@ -66,7 +66,7 @@ object StickerExportRules {
     ): ExportValidation {
         val errors = mutableListOf<String>()
         if (width != 512 || height != 512) errors += "WhatsApp animated stickers must be 512 x 512"
-        if (byteCount !in 1..(500L * 1024L)) errors += "WhatsApp animated sticker must be at most 500 KB"
+        if (byteCount !in 1..(500_000L)) errors += "WhatsApp animated sticker must be at most 500,000 bytes"
         if (!hasTransparency) errors += "WhatsApp animated sticker background must be transparent"
         if (durationMillis !in 1..10_000) errors += "WhatsApp animated sticker duration must be at most 10 seconds"
         if (frameCount < 2) errors += "WhatsApp animated sticker must contain multiple frames"
