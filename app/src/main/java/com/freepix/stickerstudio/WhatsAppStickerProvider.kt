@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import java.io.File
 import java.io.FileOutputStream
+import java.io.ByteArrayOutputStream
 import org.json.JSONArray
 import com.freepix.stickerstudio.core.StickerExportRules
 import java.io.FileNotFoundException
@@ -161,12 +162,22 @@ class WhatsAppStickerProvider : ContentProvider() {
                 val bitmap = ctx.contentResolver.openInputStream(first.uri)?.use {
                     android.graphics.BitmapFactory.decodeStream(it)
                 } ?: throw FileNotFoundException("Tray image unavailable")
-                FileOutputStream(tray).use { output ->
-                    if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)) {
-                        throw FileNotFoundException("Could not create tray image")
+                var trayBytes: ByteArray? = null
+                for (size in listOf(96, 64, 48, 32, 24)) {
+                    val scaled = android.graphics.Bitmap.createScaledBitmap(bitmap, size, size, true)
+                    val encoded = ByteArrayOutputStream().use { output ->
+                        scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)
+                        output.toByteArray()
+                    }
+                    scaled.recycle()
+                    if (encoded.isNotEmpty() && encoded.size <= 50 * 1024) {
+                        trayBytes = encoded
+                        break
                     }
                 }
                 bitmap.recycle()
+                val iconBytes = trayBytes ?: throw FileNotFoundException("Could not create a tray icon under 50 KB")
+                FileOutputStream(tray).use { it.write(iconBytes) }
             }
             return AssetFileDescriptor(
                 ParcelFileDescriptor.open(tray, ParcelFileDescriptor.MODE_READ_ONLY),
