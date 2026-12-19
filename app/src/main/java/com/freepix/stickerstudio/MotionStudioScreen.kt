@@ -1,6 +1,8 @@
 package com.freepix.stickerstudio
 
 import android.graphics.Bitmap
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -31,6 +33,8 @@ fun MotionStudioScreen(sticker: Bitmap?) {
     var scale by remember { mutableFloatStateOf(0.8f) }
     var rotateAlongPath by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    var lastSavedUri by remember { mutableStateOf<Uri?>(null) }
+    var lastSavedMime by remember { mutableStateOf("image/gif") }
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF090909)).padding(14.dp),
@@ -93,6 +97,10 @@ fun MotionStudioScreen(sticker: Bitmap?) {
                                 MotionPathProcessor.exportGif(context, image, points, duration.toInt(), scale, rotateAlongPath)
                             }
                             exporting = false
+                            if (saved != null) {
+                                lastSavedUri = saved
+                                lastSavedMime = "image/gif"
+                            }
                             Toast.makeText(
                                 context,
                                 if (saved != null) "Motion GIF ကို Pictures/FREEPIX ထဲသိမ်းပြီးပါပြီ" else "Motion GIF Export မအောင်မြင်ပါ",
@@ -105,6 +113,44 @@ fun MotionStudioScreen(sticker: Bitmap?) {
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6B36A), contentColor = Color(0xFF090909))
             ) { Text(if (exporting) "Export လုပ်နေသည်..." else "Motion GIF Export") }
+        }
+        OutlinedButton(
+            onClick = {
+                val image = sticker
+                if (image != null && points.size >= 2) {
+                    scope.launch {
+                        exporting = true
+                        val saved = withContext(Dispatchers.IO) {
+                            MotionPathProcessor.exportAnimatedWebp(context, image, points, duration.toInt(), scale, rotateAlongPath)
+                        }
+                        exporting = false
+                        if (saved != null) {
+                            lastSavedUri = saved
+                            lastSavedMime = "image/webp"
+                        }
+                        Toast.makeText(
+                            context,
+                            if (saved != null) "Animated WEBP ကို Pictures/FREEPIX ထဲသိမ်းပြီးပါပြီ" else "WEBP Export မအောင်မြင်ပါ။ 500 KB အောက်ရောက်ရန် Scale သို့မဟုတ် Duration လျှော့ပါ",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            },
+            enabled = !exporting && sticker != null && points.size >= 2,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Animated WEBP Export (WhatsApp)", color = Color(0xFFD6B36A)) }
+        if (lastSavedUri != null) {
+            OutlinedButton(
+                onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = lastSavedMime
+                        putExtra(Intent.EXTRA_STREAM, lastSavedUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(send, "Share motion sticker"))
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Motion Sticker Share", color = Color(0xFFD6B36A)) }
         }
     }
 }
