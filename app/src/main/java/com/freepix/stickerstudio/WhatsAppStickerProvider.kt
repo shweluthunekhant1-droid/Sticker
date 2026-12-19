@@ -81,8 +81,9 @@ class WhatsAppStickerProvider : ContentProvider() {
                     while (decoder.hasNextFrame()) {
                         val frame = decoder.decodeNextFrame()
                         duration = maxOf(duration, frame.timestamp)
-                        if (frameIndex == 0 && frame.frame != null) {
-                            hasTransparentPixels = hasTransparentPixel(frame.frame)
+                        val decodedBitmap = frame.frame
+                        if (frameIndex == 0 && decodedBitmap != null) {
+                            hasTransparentPixels = hasTransparentPixel(decodedBitmap)
                         }
                         frameIndex++
                     }
