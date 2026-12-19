@@ -42,4 +42,26 @@ class SimpleGifEncoderTest {
         reader.dispose()
         imageInput.close()
     }
+    @Test
+    fun decodesFramesAfterLzwDictionaryGrowth() {
+        val output = ByteArrayOutputStream()
+        val encoder = SimpleGifEncoder(output, 64, 64, loopCount = 0)
+        val pixels = IntArray(64 * 64) { index ->
+            val red = (index * 37) and 0xFF
+            val green = (index * 73) and 0xFF
+            val blue = (index * 19) and 0xFF
+            (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
+        }
+        encoder.addFrame(pixels, 100)
+        encoder.finish()
+
+        val imageInput = ImageIO.createImageInputStream(ByteArrayInputStream(output.toByteArray()))
+        val reader = ImageIO.getImageReaders(imageInput).asSequence().first()
+        reader.input = imageInput
+        assertEquals(1, reader.getNumImages(true))
+        assertEquals(64, reader.read(0).width)
+        reader.dispose()
+        imageInput.close()
+    }
+
 }
