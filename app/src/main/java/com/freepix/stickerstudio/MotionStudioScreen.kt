@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun MotionStudioScreen(sticker: Bitmap?) {
+fun MotionStudioScreen(sticker: Bitmap?, onSaved: (Uri, String) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var points by remember { mutableStateOf(listOf<MotionPoint>()) }
@@ -142,6 +142,7 @@ fun MotionStudioScreen(sticker: Bitmap?) {
                             if (saved != null) {
                                 lastSavedUri = saved
                                 lastSavedMime = "image/gif"
+                                onSaved(saved, "image/gif")
                             }
                             Toast.makeText(
                                 context,
@@ -169,6 +170,7 @@ fun MotionStudioScreen(sticker: Bitmap?) {
                         if (saved != null) {
                             lastSavedUri = saved
                             lastSavedMime = "image/webp"
+                            onSaved(saved, "image/webp")
                         }
                         Toast.makeText(
                             context,
