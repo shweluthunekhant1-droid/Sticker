@@ -692,6 +692,8 @@ private fun StudioScreen() {
                         Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        StickerThumbnail(sticker.uri)
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(sticker.pack, color = Gold, fontWeight = FontWeight.Bold)
                             Text(sticker.category, color = Cream, fontSize = 11.sp)
@@ -706,6 +708,7 @@ private fun StudioScreen() {
                         TextButton(onClick = {
                             library = library.filterNot { it.uri == sticker.uri }
                             writePack(context, library)
+                            runCatching { context.contentResolver.delete(Uri.parse(sticker.uri), null, null) }
                         }) { Text("ဖယ်ရှား", color = Gold) }
                     }
                 }
@@ -734,8 +737,10 @@ private fun StudioScreen() {
                             exportPackPicker.launch("${name.replace(Regex("[^A-Za-z0-9_-]"), "_")}.freepix.zip")
                         }) { Text("ZIP Export", color = Gold) }
                         TextButton(onClick = {
+                            val removed = library.filter { it.pack == name }
                             library = library.filterNot { it.pack == name }
                             writePack(context, library)
+                            removed.forEach { item -> runCatching { context.contentResolver.delete(Uri.parse(item.uri), null, null) } }
                         }) { Text("ဖျက်ရန်", color = Gold) }
                     }
                 }
@@ -747,6 +752,34 @@ private fun StudioScreen() {
             fontSize = 10.sp,
             modifier = Modifier.padding(top = 8.dp)
         )
+    }
+}
+
+@Composable
+private fun StickerThumbnail(uri: String) {
+    val context = LocalContext.current
+    val bitmap by produceState<Bitmap?>(null, uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+        }
+    }
+    DisposableEffect(bitmap) {
+        onDispose { if (bitmap != null && !bitmap.isRecycled) bitmap.recycle() }
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap!!.asImageBitmap(),
+            contentDescription = "Sticker thumbnail",
+            modifier = Modifier.size(56.dp).background(Panel, RoundedCornerShape(8.dp)),
+            contentScale = ContentScale.Fit
+        )
+    } else {
+        Box(
+            Modifier.size(56.dp).background(Color(0xFF252525), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) { Text("FP", color = Gold, fontSize = 12.sp) }
     }
 }
 
