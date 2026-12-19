@@ -623,6 +623,10 @@ private fun StudioScreen() {
                 ) { Text("Static WEBP ကို Telegram / အခြား App သို့ Share", color = Gold) }
             }
         } else {
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
@@ -694,11 +698,8 @@ private fun StudioScreen() {
                     modifier = Modifier.fillMaxWidth().padding(24.dp)
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(visible) { sticker ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    visible.forEach { sticker ->
                     Row(
                         Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -756,6 +757,7 @@ private fun StudioScreen() {
                         }) { Text("ဖျက်ရန်", color = Gold) }
                     }
                 }
+            }
             }
         }
         Text(
