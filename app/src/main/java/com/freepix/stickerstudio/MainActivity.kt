@@ -909,7 +909,7 @@ private fun importPackZip(
     }
     val saved = mutableListOf<SavedSticker>()
     ready.forEachIndexed { index, item ->
-        val ext = if (item.mime == "image/webp") "webp" else "png"
+        val ext = when (item.mime) { "image/webp" -> "webp"; "image/gif" -> "gif"; else -> "png" }
         val uri = saveStickerBytes(context, "freepix_import_${System.currentTimeMillis()}_$index.$ext", item.mime, item.bytes)
             ?: run {
                 saved.forEach { context.contentResolver.delete(Uri.parse(it.uri), null, null) }
