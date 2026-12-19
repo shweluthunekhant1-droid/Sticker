@@ -7,6 +7,8 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import java.io.File
+import java.io.FileOutputStream
 import org.json.JSONArray
 import java.io.FileNotFoundException
 
@@ -99,7 +101,7 @@ class WhatsAppStickerProvider : ContentProvider() {
                 ))
                 packs.forEach { pack ->
                     cursor.addRow(arrayOf(
-                        pack.id, pack.name, "FREEPIX", pack.items.first().fileName,
+                        pack.id, pack.name, "FREEPIX", "tray.png",
                         "", "", "", "", "", "", "1", 0, 0
                     ))
                 }
@@ -137,8 +139,29 @@ class WhatsAppStickerProvider : ContentProvider() {
         val segments = uri.pathSegments
         if (segments.size != 3 || segments[0] != ASSET) throw FileNotFoundException("Unknown sticker asset")
         val pack = readPacks().firstOrNull { it.id == segments[1] } ?: throw FileNotFoundException("Pack not found")
+        val ctx = context ?: throw FileNotFoundException("Provider context unavailable")
+        if (segments[2] == "tray.png") {
+            val tray = File(ctx.cacheDir, "freepix_tray_${pack.id}.png")
+            if (!tray.exists()) {
+                val first = pack.items.firstOrNull() ?: throw FileNotFoundException("Pack has no stickers")
+                val bitmap = ctx.contentResolver.openInputStream(first.uri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(it)
+                } ?: throw FileNotFoundException("Tray image unavailable")
+                FileOutputStream(tray).use { output ->
+                    if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)) {
+                        throw FileNotFoundException("Could not create tray image")
+                    }
+                }
+                bitmap.recycle()
+            }
+            return AssetFileDescriptor(
+                ParcelFileDescriptor.open(tray, ParcelFileDescriptor.MODE_READ_ONLY),
+                0,
+                tray.length()
+            )
+        }
         val item = pack.items.firstOrNull { it.fileName == segments[2] } ?: throw FileNotFoundException("Sticker not found")
-        return context?.contentResolver?.openAssetFileDescriptor(item.uri, "r")
+        return ctx.contentResolver.openAssetFileDescriptor(item.uri, "r")
             ?: throw FileNotFoundException("Sticker content unavailable")
     }
 
@@ -148,6 +171,7 @@ class WhatsAppStickerProvider : ContentProvider() {
             segments.size == 1 && segments[0] == META -> "vnd.android.cursor.dir/vnd.$AUTHORITY.metadata"
             segments.size == 2 && segments[0] == META -> "vnd.android.cursor.item/vnd.$AUTHORITY.metadata"
             segments.size == 2 && segments[0] == STICKERS -> "vnd.android.cursor.dir/vnd.$AUTHORITY.stickers"
+            segments.size == 3 && segments[0] == ASSET && segments[2] == "tray.png" -> "image/png"
             segments.size == 3 && segments[0] == ASSET -> "image/webp"
             else -> throw IllegalArgumentException("Unknown sticker provider URI: $uri")
         }
