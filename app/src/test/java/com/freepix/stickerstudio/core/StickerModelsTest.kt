@@ -22,7 +22,7 @@ class StickerModelsTest {
         assertEquals(0, updated.removeAt(0).stickers.size)
     }
 
-    @Test fun validStaticWebpPasses() {
+    @Test fun validStaticWebpPassesWhenTransparentAndWithinLimit() {
         assertTrue(StickerExportRules.validateStatic(512, 512, 4096, StickerExportFormat.WEBP).valid)
     }
 
@@ -30,11 +30,32 @@ class StickerModelsTest {
         assertFalse(StickerExportRules.validateStatic(256, 256, 4096, StickerExportFormat.PNG).valid)
     }
 
-    @Test fun validAnimatedWebpPasses() {
-        assertTrue(StickerExportRules.validateAnimated(512, 512, 2500, 8192, StickerExportFormat.WEBP_ANIMATED).valid)
+    @Test fun opaqueStaticStickerFails() {
+        assertFalse(StickerExportRules.validateStatic(512, 512, 4096, StickerExportFormat.WEBP, hasTransparency = false).valid)
     }
 
-    @Test fun wrongAnimatedFormatFails() {
+    @Test fun oversizedStaticStickerFails() {
+        assertFalse(StickerExportRules.validateStatic(512, 512, 600_000, StickerExportFormat.WEBP).valid)
+    }
+
+    @Test fun validAnimatedWebmPasses() {
+        assertTrue(StickerExportRules.validateAnimated(512, 512, 2500, 200_000, StickerExportFormat.WEBM, frameRate = 30).valid)
+    }
+
+    @Test fun validTgsRequiresSixtyFps() {
+        assertTrue(StickerExportRules.validateAnimated(512, 512, 2500, 40_000, StickerExportFormat.TGS, frameRate = 60).valid)
+        assertFalse(StickerExportRules.validateAnimated(512, 512, 2500, 40_000, StickerExportFormat.TGS, frameRate = 30).valid)
+    }
+
+    @Test fun gifIsNotAcceptedAsTelegramAnimatedSticker() {
         assertFalse(StickerExportRules.validateAnimated(512, 512, 1000, 8192, StickerExportFormat.GIF).valid)
+    }
+
+    @Test fun oversizedWebmFails() {
+        assertFalse(StickerExportRules.validateAnimated(512, 512, 1000, 300_000, StickerExportFormat.WEBM).valid)
+    }
+
+    @Test fun wrongAnimatedDimensionsFail() {
+        assertFalse(StickerExportRules.validateAnimated(256, 256, 1000, 8192, StickerExportFormat.WEBM).valid)
     }
 }
