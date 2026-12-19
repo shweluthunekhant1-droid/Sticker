@@ -182,7 +182,7 @@ object AnimationProcessor {
             }
             activeEncoder.assemble(span.toLong(), destination)
             val size = resolver.openFileDescriptor(destination, "r")?.use { it.statSize } ?: -1L
-            if (size !in 1..(500L * 1024L)) return null
+            if (size !in 1..500_000L) return null
             if (Build.VERSION.SDK_INT >= 29) {
                 resolver.update(destination, ContentValues().apply {
                     put(MediaStore.Images.Media.IS_PENDING, 0)
