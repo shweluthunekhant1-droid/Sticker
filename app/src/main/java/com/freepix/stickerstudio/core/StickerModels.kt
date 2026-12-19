@@ -1,0 +1,67 @@
+package com.freepix.stickerstudio.core
+
+data class StickerDocument(
+    val sourceUri: String,
+    val width: Int,
+    val height: Int,
+    val caption: String = "",
+    val outlineWidth: Int = 0,
+    val isTransparent: Boolean = false
+) {
+    init {
+        require(sourceUri.isNotBlank()) { "A source image is required" }
+        require(width > 0 && height > 0) { "Image dimensions must be positive" }
+        require(outlineWidth in 0..32) { "Outline width must be between 0 and 32" }
+    }
+
+    fun withCaption(value: String) = copy(caption = value.take(80))
+    fun withOutline(value: Int) = copy(outlineWidth = value.coerceIn(0, 32))
+}
+
+data class StickerPack(
+    val id: String,
+    val title: String,
+    val author: String,
+    val stickers: List<StickerDocument> = emptyList(),
+    val isFavorite: Boolean = false
+) {
+    init {
+        require(id.isNotBlank())
+        require(title.isNotBlank())
+        require(author.isNotBlank())
+        require(stickers.size <= 120) { "A pack cannot contain more than 120 stickers" }
+    }
+
+    fun add(sticker: StickerDocument): StickerPack {
+        require(stickers.size < 120) { "Pack is full" }
+        return copy(stickers = stickers + sticker)
+    }
+
+    fun removeAt(index: Int): StickerPack {
+        require(index in stickers.indices)
+        return copy(stickers = stickers.toMutableList().also { it.removeAt(index) })
+    }
+}
+
+enum class StickerExportFormat { PNG, WEBP, GIF, WEBP_ANIMATED }
+
+data class ExportValidation(val valid: Boolean, val reasons: List<String>)
+
+object StickerExportRules {
+    fun validateStatic(width: Int, height: Int, byteCount: Long, format: StickerExportFormat): ExportValidation {
+        val errors = mutableListOf<String>()
+        if (width != 512 || height != 512) errors += "Static sticker canvas must be 512 x 512"
+        if (byteCount <= 0) errors += "Export file is empty"
+        if (format !in setOf(StickerExportFormat.PNG, StickerExportFormat.WEBP)) errors += "Unsupported static sticker format"
+        return ExportValidation(errors.isEmpty(), errors)
+    }
+
+    fun validateAnimated(width: Int, height: Int, durationMillis: Long, byteCount: Long, format: StickerExportFormat): ExportValidation {
+        val errors = mutableListOf<String>()
+        if (width != 512 || height != 512) errors += "Animated sticker canvas must be 512 x 512"
+        if (durationMillis !in 1..3000) errors += "Animation duration must be between 1 and 3000 ms"
+        if (byteCount <= 0) errors += "Export file is empty"
+        if (format != StickerExportFormat.WEBP_ANIMATED) errors += "Animated sticker export must use animated WebP"
+        return ExportValidation(errors.isEmpty(), errors)
+    }
+}
