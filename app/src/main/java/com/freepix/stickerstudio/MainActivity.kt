@@ -187,7 +187,7 @@ private fun StudioScreen() {
                 OutlinedButton(
                     onClick = {
                         preview?.let { image ->
-                            val uri = exportWebp(context, image)
+                            val uri = exportWebp(context, image, 100L * 1024L)
                             if (uri != null) {
                                 library = library + SavedSticker(
                                     packName.trim().ifBlank { "My Stickers" },
@@ -481,15 +481,15 @@ private fun hasTransparentPixels(bitmap: Bitmap): Boolean {
     return false
 }
 
-private fun exportWebp(context: android.content.Context, bitmap: Bitmap): Uri? = runCatching {
+private fun exportWebp(context: android.content.Context, bitmap: Bitmap, maxByteCount: Long = 512L * 1024L): Uri? = runCatching {
     if (bitmap.width != 512 || bitmap.height != 512) return null
     var encoded: ByteArray? = null
-    for (quality in 90 downTo 30 step 5) {
+    for (quality in 95 downTo 5 step 5) {
         val bytes = ByteArrayOutputStream().use { stream ->
             bitmap.compress(Bitmap.CompressFormat.WEBP, quality, stream)
             stream.toByteArray()
         }
-        if (bytes.isNotEmpty() && bytes.size <= 512 * 1024) {
+        if (bytes.isNotEmpty() && bytes.size.toLong() <= maxByteCount) {
             encoded = bytes
             break
         }
@@ -497,7 +497,8 @@ private fun exportWebp(context: android.content.Context, bitmap: Bitmap): Uri? =
     val data = encoded ?: return null
     val validation = StickerExportRules.validateStatic(
         bitmap.width, bitmap.height, data.size.toLong(), StickerExportFormat.WEBP,
-        hasTransparency = hasTransparentPixels(bitmap)
+        hasTransparency = hasTransparentPixels(bitmap),
+        maxByteCount = maxByteCount
     )
     if (!validation.valid) return null
     val values = ContentValues().apply {
