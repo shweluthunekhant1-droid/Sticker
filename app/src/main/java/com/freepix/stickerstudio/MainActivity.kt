@@ -143,6 +143,7 @@ private fun StudioScreen() {
     var category by remember { mutableStateOf("General") }
     var library by remember { mutableStateOf(readPack(context)) }
     var showLibrary by remember { mutableStateOf(false) }
+    var showMotionStudio by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf("All") }
@@ -213,11 +214,14 @@ private fun StudioScreen() {
         Text("STICKER STUDIO", color = Cream, fontSize = 11.sp, letterSpacing = 3.sp)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !showLibrary, onClick = { showLibrary = false }, label = { Text("EDITOR") })
-            FilterChip(selected = showLibrary, onClick = { showLibrary = true }, label = { Text("MY PACK") })
+            FilterChip(selected = !showLibrary, onClick = { showLibrary = false; showMotionStudio = false }, label = { Text("EDITOR") })
+            FilterChip(selected = showLibrary, onClick = { showLibrary = true; showMotionStudio = false }, label = { Text("MY PACK") })
+            FilterChip(selected = showMotionStudio, onClick = { showMotionStudio = true; showLibrary = false }, label = { Text("MOTION") })
         }
 
-        if (!showLibrary) {
+        if (showMotionStudio) {
+            MotionStudioScreen(preview)
+        } else if (!showLibrary) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier.fillMaxWidth().height(220.dp).background(Panel, RoundedCornerShape(18.dp)).padding(12.dp),
