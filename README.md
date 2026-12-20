@@ -2,6 +2,12 @@
 
 Android-first, local-first sticker creator with a premium black-and-gold interface.
 
+## V2 upgrade work in progress
+
+- V2 app version metadata (`2.0.0`, version code 2).
+- Caption styling controls for text size, vertical placement, and color; these settings participate in editor undo/redo.
+- Motion Path Studio with touch-drawn paths, animated on-canvas preview, duration and scale controls, optional rotation along the path, looping GIF export, and animated WEBP export for WhatsApp-sized packs.
+
 ## Implemented in the current feature branch
 
 - Android app shell with image picker and a 512 × 512 sticker preview.
@@ -25,7 +31,7 @@ Android-first, local-first sticker creator with a premium black-and-gold interfa
 
 GitHub Actions builds the debug APK and runs JVM unit tests. CI success verifies compilation and automated tests only; it does not prove correct behavior on a physical phone or inside Telegram/WhatsApp.
 
-The current branch is under active development. Do not treat it as a release build until the complete agreed feature checklist, CI, installation, and real-device platform checks pass.
+The V2 branch is under active development. Motion GIF/WEBP export and caption-style changes still require CI verification and physical-device checks. Do not treat this branch as a release build until the agreed V2 checklist and CI pass.
 
 ## Product constraints
 

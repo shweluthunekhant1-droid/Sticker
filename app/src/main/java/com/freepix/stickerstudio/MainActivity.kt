@@ -20,6 +20,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
@@ -71,6 +72,9 @@ private data class EraserMark(val x: Float, val y: Float, val radius: Float)
 private data class EditorSnapshot(
     val sourceUri: String?,
     val caption: String,
+    val captionSize: Float,
+    val captionColor: Int,
+    val captionY: Float,
     val outline: Float,
     val stickerBorder: Float,
     val stickerBorderColor: Int,
@@ -94,6 +98,11 @@ private fun StudioScreen() {
     val context = LocalContext.current
     var source by remember { mutableStateOf<Uri?>(null) }
     var caption by remember { mutableStateOf("") }
+    var captionSize by remember { mutableFloatStateOf(42f) }
+    var captionColor by remember { mutableIntStateOf(android.graphics.Color.WHITE) }
+    var captionY by remember { mutableFloatStateOf(468f) }
+    var captionSizeTracking by remember { mutableStateOf(false) }
+    var captionYTracking by remember { mutableStateOf(false) }
     var outline by remember { mutableFloatStateOf(5f) }
     var stickerBorder by remember { mutableFloatStateOf(0f) }
     var stickerBorderColor by remember { mutableIntStateOf(android.graphics.Color.WHITE) }
@@ -108,7 +117,7 @@ private fun StudioScreen() {
     var borderTracking by remember { mutableStateOf(false) }
     var brushTracking by remember { mutableStateOf(false) }
     fun currentEditorSnapshot() = EditorSnapshot(
-        source?.toString(), caption, outline, stickerBorder, stickerBorderColor,
+        source?.toString(), caption, captionSize, captionColor, captionY, outline, stickerBorder, stickerBorderColor,
         square, cutout, brushRadius, eraseMarks.toList()
     )
     fun pushEditorUndo() {
@@ -119,6 +128,9 @@ private fun StudioScreen() {
     fun restoreEditorSnapshot(snapshot: EditorSnapshot) {
         source = snapshot.sourceUri?.let(Uri::parse)
         caption = snapshot.caption
+        captionSize = snapshot.captionSize
+        captionColor = snapshot.captionColor
+        captionY = snapshot.captionY
         outline = snapshot.outline
         stickerBorder = snapshot.stickerBorder
         stickerBorderColor = snapshot.stickerBorderColor
@@ -143,6 +155,7 @@ private fun StudioScreen() {
     var category by remember { mutableStateOf("General") }
     var library by remember { mutableStateOf(readPack(context)) }
     var showLibrary by remember { mutableStateOf(false) }
+    var showMotionStudio by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf("All") }
@@ -197,34 +210,80 @@ private fun StudioScreen() {
             }
         }
     }
-    val preview = remember(source, caption, outline, square, cutout, eraseMarks, stickerBorder, stickerBorderColor) {
-        source?.let { uri ->
-            runCatching {
-                val raw = context.contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it)
-                } ?: error("Image unavailable")
-                renderSticker(raw, caption, outline.toInt(), square, cutout, eraseMarks, stickerBorder.toInt(), stickerBorderColor)
-            }.getOrNull()
+    val preview by produceState<Bitmap?>(
+        null, source, caption, captionSize, captionColor, captionY, outline, square,
+        cutout, eraseMarks, stickerBorder, stickerBorderColor
+    ) {
+        val uri = source
+        if (uri == null) {
+            value = null
+        } else {
+            delay(75)
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = decodeSampledBitmap(context, uri) ?: error("Image unavailable")
+                    try {
+                        renderSticker(raw, caption, captionSize, captionColor, captionY, outline.toInt(), square, cutout, eraseMarks, stickerBorder.toInt(), stickerBorderColor)
+                    } finally {
+                        raw.recycle()
+                    }
+                }.getOrNull()
+            }
         }
+    }
+    DisposableEffect(preview) {
+        val ownedPreview = preview
+        onDispose { ownedPreview?.let { if (!it.isRecycled) it.recycle() } }
     }
 
     Column(Modifier.fillMaxSize().background(Ink).padding(16.dp)) {
         Text("FREEPIX", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 5.sp)
         Text("STICKER STUDIO", color = Cream, fontSize = 11.sp, letterSpacing = 3.sp)
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier.fillMaxWidth().height(112.dp).background(Panel, RoundedCornerShape(18.dp)).padding(14.dp)
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val cx = size.width * 0.82f
+                val cy = size.height * 0.50f
+                drawCircle(Gold.copy(alpha = 0.10f), radius = size.height * 0.49f, center = androidx.compose.ui.geometry.Offset(cx, cy))
+                drawCircle(Gold.copy(alpha = 0.20f), radius = size.height * 0.34f, center = androidx.compose.ui.geometry.Offset(cx, cy))
+                drawRoundRect(Cream.copy(alpha = 0.95f), topLeft = androidx.compose.ui.geometry.Offset(cx - 22.dp.toPx(), cy - 25.dp.toPx()), size = androidx.compose.ui.geometry.Size(44.dp.toPx(), 50.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(9.dp.toPx()))
+                drawRoundRect(Gold, topLeft = androidx.compose.ui.geometry.Offset(cx - 14.dp.toPx(), cy - 17.dp.toPx()), size = androidx.compose.ui.geometry.Size(28.dp.toPx(), 34.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()))
+            }
+            Column(Modifier.align(Alignment.CenterStart)) {
+                Text("CREATE YOUR WORLD", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("Make it a sticker.", color = Cream, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                Text("DESIGN  •  ANIMATE  •  SHARE", color = Color.LightGray, fontSize = 8.sp, letterSpacing = 1.sp)
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !showLibrary, onClick = { showLibrary = false }, label = { Text("EDITOR") })
-            FilterChip(selected = showLibrary, onClick = { showLibrary = true }, label = { Text("MY PACK") })
+            FilterChip(selected = !showLibrary, onClick = { showLibrary = false; showMotionStudio = false }, label = { Text("EDITOR") })
+            FilterChip(selected = showLibrary, onClick = { showLibrary = true; showMotionStudio = false }, label = { Text("MY PACK") })
+            FilterChip(selected = showMotionStudio, onClick = { showMotionStudio = true; showLibrary = false }, label = { Text("MOTION") })
         }
 
-        if (!showLibrary) {
+        if (showMotionStudio) {
+            MotionStudioScreen(preview) { savedUri, mimeType ->
+                library = library + SavedSticker(
+                    packName.trim().ifBlank { "My Stickers" },
+                    savedUri.toString(),
+                    category.trim().ifBlank { "General" },
+                    mimeType = mimeType,
+                    animated = true
+                )
+                writePack(context, library)
+            }
+        } else if (!showLibrary) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier.fillMaxWidth().height(220.dp).background(Panel, RoundedCornerShape(18.dp)).padding(12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (preview != null) {
-                        Image(preview.asImageBitmap(), "Sticker preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        val previewBitmap = preview!!
+                        Image(previewBitmap.asImageBitmap(), "Sticker preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                         Canvas(
                             Modifier.fillMaxSize().pointerInput(eraseMode, brushRadius, source) {
                                 if (eraseMode) {
@@ -271,6 +330,7 @@ private fun StudioScreen() {
                 ) {
                     Text(if (cutout) "နောက်ခံဖယ်ရှားမှု: ON" else "နောက်ခံဖယ်ရှားမှု: OFF (Flat background)", color = Gold)
                 }
+                EditorSection(title = "ANIMATION STUDIO • GIF / VIDEO / WEBP") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { animationPicker.launch("image/gif") },
@@ -399,6 +459,8 @@ private fun StudioScreen() {
                         ) { Text("Animated File Share", color = Gold) }
                     }
                 }
+                }
+                EditorSection(title = "MANUAL CUTOUT") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { eraseMode = !eraseMode }, modifier = Modifier.weight(1f)) {
                         Text(if (eraseMode) "Manual Eraser: ON" else "Manual Eraser: OFF", color = Gold)
@@ -420,6 +482,8 @@ private fun StudioScreen() {
                     )
                     Text(brushRadius.toInt().toString(), color = Gold)
                 }
+                }
+                EditorSection(title = "TEXT & POSITION") {
                 OutlinedTextField(
                     value = caption,
                     onValueChange = { if (it != caption) pushEditorUndo(); caption = it.take(40) },
@@ -427,6 +491,33 @@ private fun StudioScreen() {
                     label = { Text("Sticker စာသား") },
                     singleLine = true
                 )
+                Text("စာလုံးအရွယ်: ${captionSize.toInt()}", color = Cream, fontSize = 11.sp)
+                Slider(
+                    value = captionSize,
+                    onValueChange = {
+                        if (!captionSizeTracking) { pushEditorUndo(); captionSizeTracking = true }
+                        captionSize = it
+                    },
+                    onValueChangeFinished = { captionSizeTracking = false },
+                    valueRange = 18f..72f
+                )
+                Text("စာသားအမြင့်: ${captionY.toInt()}", color = Cream, fontSize = 11.sp)
+                Slider(
+                    value = captionY,
+                    onValueChange = {
+                        if (!captionYTracking) { pushEditorUndo(); captionYTracking = true }
+                        captionY = it
+                    },
+                    onValueChangeFinished = { captionYTracking = false },
+                    valueRange = 80f..480f
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = captionColor == android.graphics.Color.WHITE, onClick = { pushEditorUndo(); captionColor = android.graphics.Color.WHITE }, label = { Text("White") })
+                    FilterChip(selected = captionColor == android.graphics.Color.BLACK, onClick = { pushEditorUndo(); captionColor = android.graphics.Color.BLACK }, label = { Text("Black") })
+                    FilterChip(selected = captionColor == 0xFFD6B36A.toInt(), onClick = { pushEditorUndo(); captionColor = 0xFFD6B36A.toInt() }, label = { Text("Gold") })
+                    FilterChip(selected = captionColor == 0xFFFF6B6B.toInt(), onClick = { pushEditorUndo(); captionColor = 0xFFFF6B6B.toInt() }, label = { Text("Red") })
+                }
+                }
                 OutlinedTextField(
                     value = packName,
                     onValueChange = { packName = it.take(32) },
@@ -441,6 +532,7 @@ private fun StudioScreen() {
                     label = { Text("Category") },
                     singleLine = true
                 )
+                EditorSection(title = "OUTLINE & DECORATION") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Outline", color = Cream)
                     Slider(
@@ -472,6 +564,7 @@ private fun StudioScreen() {
                     listOf("❤️", "⭐", "😂", "🔥", "✨").forEach { emoji ->
                         AssistChip(onClick = { pushEditorUndo(); caption = (caption + emoji).take(40) }, label = { Text(emoji) })
                     }
+                }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
@@ -570,6 +663,10 @@ private fun StudioScreen() {
                 ) { Text("Static WEBP ကို Telegram / အခြား App သို့ Share", color = Gold) }
             }
         } else {
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
@@ -629,19 +726,26 @@ private fun StudioScreen() {
 
             val visible = library.filter { sticker ->
                 val matchesSearch = search.isBlank() ||
-                    sticker.pack.contains(search, true) || sticker.category.contains(search, true)
+                    sticker.pack.contains(search, true) || sticker.category.contains(search, true) ||
+                    sticker.uri.substringAfterLast('/').contains(search, true)
                 matchesSearch && (selectedCategory == "All" || sticker.category == selectedCategory) && (!favoritesOnly || sticker.favorite)
             }
             Text("သိမ်းထားသော Sticker များ: ${library.size}", color = Gold, modifier = Modifier.padding(vertical = 6.dp))
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(visible) { sticker ->
+            if (visible.isEmpty()) {
+                Text(
+                    if (library.isEmpty()) "Sticker မရှိသေးပါ။ Editor မှာ ပုံဖန်တီးပြီး Save လုပ်ပါ။" else "ရှာဖွေမှုနဲ့ကိုက်ညီတဲ့ Sticker မတွေ့ပါ။",
+                    color = Color.Gray,
+                    modifier = Modifier.fillMaxWidth().padding(24.dp)
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    visible.forEach { sticker ->
                     Row(
                         Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        StickerThumbnail(sticker.uri)
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(sticker.pack, color = Gold, fontWeight = FontWeight.Bold)
                             Text(sticker.category, color = Cream, fontSize = 11.sp)
@@ -656,7 +760,9 @@ private fun StudioScreen() {
                         TextButton(onClick = {
                             library = library.filterNot { it.uri == sticker.uri }
                             writePack(context, library)
+                            runCatching { context.contentResolver.delete(Uri.parse(sticker.uri), null, null) }
                         }) { Text("ဖယ်ရှား", color = Gold) }
+                    }
                     }
                 }
             }
@@ -684,11 +790,14 @@ private fun StudioScreen() {
                             exportPackPicker.launch("${name.replace(Regex("[^A-Za-z0-9_-]"), "_")}.freepix.zip")
                         }) { Text("ZIP Export", color = Gold) }
                         TextButton(onClick = {
+                            val removed = library.filter { it.pack == name }
                             library = library.filterNot { it.pack == name }
                             writePack(context, library)
+                            removed.forEach { item -> runCatching { context.contentResolver.delete(Uri.parse(item.uri), null, null) } }
                         }) { Text("ဖျက်ရန်", color = Gold) }
                     }
                 }
+            }
             }
         }
         Text(
@@ -697,6 +806,71 @@ private fun StudioScreen() {
             fontSize = 10.sp,
             modifier = Modifier.padding(top = 8.dp)
         )
+    }
+}
+
+@Composable
+private fun StickerThumbnail(uri: String) {
+    val context = LocalContext.current
+    val bitmap by produceState<Bitmap?>(null, uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { decodeSampledBitmap(context, Uri.parse(uri), maxDimension = 128) }.getOrNull()
+        }
+    }
+    DisposableEffect(bitmap) {
+        val ownedBitmap = bitmap
+        onDispose { ownedBitmap?.let { if (!it.isRecycled) it.recycle() } }
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap!!.asImageBitmap(),
+            contentDescription = "Sticker thumbnail",
+            modifier = Modifier.size(56.dp).background(Panel, RoundedCornerShape(8.dp)),
+            contentScale = ContentScale.Fit
+        )
+    } else {
+        Box(
+            Modifier.size(56.dp).background(Color(0xFF252525), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) { Text("FP", color = Gold, fontSize = 12.sp) }
+    }
+}
+
+@Composable
+private fun EditorSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "ပိတ်ရန်" else "ဖွင့်ရန်", color = Gold)
+            }
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
+    }
+}
+
+private fun decodeSampledBitmap(context: android.content.Context, uri: Uri, maxDimension: Int = 2048): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / sample > maxDimension || bounds.outHeight / sample > maxDimension) {
+        sample *= 2
+    }
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    return context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, options)
     }
 }
 
@@ -756,56 +930,67 @@ private fun removeFlatBackground(source: Bitmap): Bitmap {
     }
 }
 
-private fun renderSticker(source: Bitmap, caption: String, outline: Int, square: Boolean, cutout: Boolean, eraseMarks: List<EraserMark>, borderWidth: Int, borderColor: Int): Bitmap {
+private fun renderSticker(source: Bitmap, caption: String, captionSize: Float, captionColor: Int, captionY: Float, outline: Int, square: Boolean, cutout: Boolean, eraseMarks: List<EraserMark>, borderWidth: Int, borderColor: Int): Bitmap {
     val output = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(output)
     val prepared = if (cutout) removeFlatBackground(source) else source
-    val scaled = if (square) {
-        val side = minOf(prepared.width, prepared.height)
-        val crop = Bitmap.createBitmap(prepared, (prepared.width - side) / 2, (prepared.height - side) / 2, side, side)
-        Bitmap.createScaledBitmap(crop, 512, 512, true)
-    } else {
-        Bitmap.createScaledBitmap(prepared, 512, 512, true)
-    }
-    if (borderWidth > 0) {
-        val alpha = scaled.extractAlpha()
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            colorFilter = android.graphics.PorterDuffColorFilter(borderColor, android.graphics.PorterDuff.Mode.SRC_IN)
-        }
-        for (dx in -borderWidth..borderWidth) {
-            for (dy in -borderWidth..borderWidth) {
-                if (dx * dx + dy * dy <= borderWidth * borderWidth) {
-                    canvas.drawBitmap(alpha, dx.toFloat(), dy.toFloat(), borderPaint)
+    var crop: Bitmap? = null
+    var scaled: Bitmap? = null
+    try {
+        val base = if (square) {
+            val side = minOf(prepared.width, prepared.height)
+            Bitmap.createBitmap(prepared, (prepared.width - side) / 2, (prepared.height - side) / 2, side, side).also { crop = it }
+        } else prepared
+        scaled = Bitmap.createScaledBitmap(base, 512, 512, true)
+        val stickerBitmap = scaled
+        if (borderWidth > 0) {
+            val alpha = stickerBitmap.extractAlpha()
+            try {
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    colorFilter = android.graphics.PorterDuffColorFilter(borderColor, android.graphics.PorterDuff.Mode.SRC_IN)
                 }
+                for (dx in -borderWidth..borderWidth) {
+                    for (dy in -borderWidth..borderWidth) {
+                        if (dx * dx + dy * dy <= borderWidth * borderWidth) {
+                            canvas.drawBitmap(alpha, dx.toFloat(), dy.toFloat(), borderPaint)
+                        }
+                    }
+                }
+            } finally {
+                alpha.recycle()
             }
         }
-        alpha.recycle()
-    }
-    canvas.drawBitmap(scaled, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
-    if (eraseMarks.isNotEmpty()) {
-        val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+        canvas.drawBitmap(stickerBitmap, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
+        if (eraseMarks.isNotEmpty()) {
+            val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+            }
+            eraseMarks.forEach { mark -> canvas.drawCircle(mark.x, mark.y, mark.radius, clearPaint) }
+            clearPaint.xfermode = null
         }
-        eraseMarks.forEach { mark ->
-            canvas.drawCircle(mark.x, mark.y, mark.radius, clearPaint)
+        if (caption.isNotBlank()) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                textSize = captionSize
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                style = Paint.Style.STROKE
+                strokeWidth = outline.toFloat().coerceAtLeast(2f)
+                color = android.graphics.Color.BLACK
+            }
+            canvas.drawText(caption, 256f, captionY, paint)
+            paint.style = Paint.Style.FILL
+            paint.color = captionColor
+            canvas.drawText(caption, 256f, captionY, paint)
         }
-        clearPaint.xfermode = null
+        return output
+    } catch (error: Throwable) {
+        output.recycle()
+        throw error
+    } finally {
+        scaled?.takeIf { it !== crop && it !== prepared && !it.isRecycled }?.recycle()
+        crop?.takeIf { !it.isRecycled }?.recycle()
+        if (prepared !== source && !prepared.isRecycled) prepared.recycle()
     }
-    if (caption.isNotBlank()) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            textSize = 42f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            style = Paint.Style.STROKE
-            strokeWidth = outline.toFloat().coerceAtLeast(2f)
-            color = android.graphics.Color.BLACK
-        }
-        canvas.drawText(caption, 256f, 468f, paint)
-        paint.style = Paint.Style.FILL
-        paint.color = android.graphics.Color.WHITE
-        canvas.drawText(caption, 256f, 468f, paint)
-    }
-    return output
 }
 
 private fun exportPng(context: android.content.Context, bitmap: Bitmap): Uri? = runCatching {
@@ -866,6 +1051,9 @@ private fun AnimatedGifPreview(uri: Uri, durationMillis: Int) {
             }
         }
     }
+    DisposableEffect(bitmap) {
+        onDispose { if (bitmap != null && !bitmap.isRecycled) bitmap.recycle() }
+    }
     if (bitmap != null) {
         Image(bitmap.asImageBitmap(), "Animated GIF preview", Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Fit)
     } else {
@@ -883,6 +1071,7 @@ private fun exportPackZip(
     if (items.isEmpty() || items.size > 120) return false
     val manifest = JSONObject().put("formatVersion", 1).put("packName", packName)
     val manifestItems = JSONArray()
+    var totalBytes = 0L
     val output = context.contentResolver.openOutputStream(destination) ?: return false
     ZipOutputStream(output).use { zip ->
         items.forEachIndexed { index, item ->
@@ -890,7 +1079,8 @@ private fun exportPackZip(
             val extension = when (item.mimeType) { "image/webp" -> "webp"; "image/gif" -> "gif"; else -> "png" }
             val maxBytes = if (item.mimeType == "image/gif") 10 * 1024 * 1024 else 512 * 1024
             if (bytes.isEmpty() || bytes.size > maxBytes) return false
-            if (bytes.size > maxBytes) return false
+            totalBytes += bytes.size
+            if (totalBytes > 20L * 1024L * 1024L) return false
             val entryName = "stickers/$index.$extension"
             zip.putNextEntry(ZipEntry(entryName))
             zip.write(bytes)

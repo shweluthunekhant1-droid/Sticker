@@ -1,8 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
         android:allowBackup="true"
-        android:label="FREEPIX Sticker Studio"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:label="FREEPIX Sticker Studio V2"
+        android:icon="@drawable/ic_freepix_launcher"
+        android:roundIcon="@drawable/ic_freepix_launcher"
+        android:theme="@style/FreepixTheme"
         android:supportsRtl="true">
         <activity
             android:name=".MainActivity"
@@ -14,7 +16,7 @@
         </activity>
         <provider
             android:name=".WhatsAppStickerProvider"
-            android:authorities="com.freepix.stickerstudio.whatsapp.stickers"
+            android:authorities="com.freepix.stickerstudio.v2.whatsapp.stickers"
             android:enabled="true"
             android:exported="true"
             android:readPermission="com.whatsapp.sticker.READ" />
