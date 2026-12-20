@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.freepix.stickerstudio"
+        applicationId = "com.freepix.stickerstudio.v2"
         minSdk = 24
         targetSdk = 35
         versionCode = 2
